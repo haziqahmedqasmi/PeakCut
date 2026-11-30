@@ -171,6 +171,74 @@ check("a 404 that is not about a model is not called an unknown model",
 check("quota is still quota", "limit" in explained('HTTP 429 {"error": {"status": "RESOURCE_EXHAUSTED"}}'))
 ai.httpx.get, ai.httpx.post = real_get, real_post_fn
 
+# ---- Ollama's slots: a live call waits for one only while there is time for the answer; ordinary videos never wait
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+
+
+def ollama_post(url, json=None, headers=None, timeout=None, **_k):  # noqa: A002
+    return Reply(200, {"choices": [{"message": {"content": '{"items": ["ok"]}'}}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}})
+
+
+ai.httpx.post = ollama_post
+ai.save("ollama", "model-a, model-b", "", None)
+taken = 0
+while ai._local_gate.acquire(blocking=False):      # every slot busy with other streams
+    taken += 1
+check("the slots match the setting", taken == config.LOCAL_AI_SLOTS, str((taken, config.LOCAL_AI_SLOTS)))
+
+done = {}
+t = threading.Thread(target=lambda: done.update(out=ai.call("model-a", "hello", brain.SCHEMA)), daemon=True)
+t.start()
+t.join(3)
+check("an ordinary video (no live timeout) never waits for a slot and is answered", done.get("out", [None])[0] == ["ok"], str(done))
+
+answer_secs, config.LOCAL_AI_ANSWER_SECS = config.LOCAL_AI_ANSWER_SECS, 35
+try:
+    ai.call("model-a", "hello", brain.SCHEMA, timeout=35.3)
+    busy = None
+except Exception as e:  # noqa: BLE001
+    busy = e
+check("a live call with every slot busy and too little time left is skipped as Busy", isinstance(busy, ai.Busy), repr(busy))
+check("Busy raises no warning on the dashboard", busy is not None and ai.explain(busy) == "")
+
+asked = []
+real_call = ai.call
+
+
+def busy_call(model, *a, **k):
+    asked.append(model)
+    raise ai.Busy("busy")
+
+
+ai.call = busy_call
+try:
+    brain.ask_ai("hello", purpose="Live: words judge", timeout=40)
+    stopped = None
+except Exception as e:  # noqa: BLE001
+    stopped = e
+ai.call = real_call
+check("ask_ai stops at Busy: one model asked, not every model in turn", asked == ["model-a"] and isinstance(stopped, ai.Busy), str((asked, stopped)))
+config.LOCAL_AI_ANSWER_SECS = answer_secs
+for _ in range(taken):
+    ai._local_gate.release()
+
+check("a ReadTimeout from a running Ollama says too slow, not couldn't reach",
+      "too slowly" in ai.explain(ai.httpx.ReadTimeout("timed out")))
+ai.httpx.post = real_post_fn
+
+
+def settings(**extra):
+    env = {k: v for k, v in os.environ.items() if k not in ("PEAKCUT_LOCAL_AI_SLOTS", "PEAKCUT_LOCAL_AI_ANSWER_SECS", "OLLAMA_NUM_PARALLEL")}
+    code = "from studio import config; print(config.LOCAL_AI_SLOTS, config.LOCAL_AI_ANSWER_SECS)"
+    return subprocess.run([sys.executable, "-c", code], env={**env, **extra}, capture_output=True, text=True).stdout.split()
+
+
+check("slots and answer time default to 4 and 35 s", settings() == ["4", "35.0"], str(settings()))
+check("PEAKCUT_LOCAL_AI_SLOTS and PEAKCUT_LOCAL_AI_ANSWER_SECS are read in config",
+      settings(PEAKCUT_LOCAL_AI_SLOTS="2", PEAKCUT_LOCAL_AI_ANSWER_SECS="20") == ["2", "20.0"])
+check("OLLAMA_NUM_PARALLEL sizes the slots when PeakCut's own setting is not given", settings(OLLAMA_NUM_PARALLEL="6")[:1] == ["6"])
+
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 import shutil  # noqa: E402
 db.engine.dispose()

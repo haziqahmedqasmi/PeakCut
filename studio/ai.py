@@ -318,6 +318,17 @@ class Unreadable(AIError):
 problem = {"text": "", "at": 0.0}       # why the AI last failed, for the dashboard; cleared when it answers again
 
 
+class Busy(RuntimeError):
+    """The AI on this machine was answering other live streams the whole time this one waited. Not a fault: that
+    check is skipped, so it does not raise the warning on the dashboard."""
+
+
+# Ollama answers only as many questions at once as it has slots. Sending more just makes them wait inside Ollama
+# until the live timeout cuts them off, and each of those looked like "couldn't reach Ollama". So a live question
+# waits for a slot here, and one that cannot get a slot in time is skipped instead of failing.
+_local_gate = threading.BoundedSemaphore(config.LOCAL_AI_SLOTS)
+
+
 def is_busy(e) -> bool:
     """The service itself is overloaded or down for the moment (HTTP 5xx): the key and the setup are fine."""
     return bool(re.search(r"\bHTTP 5\d\d\b", str(e)))
@@ -325,9 +336,15 @@ def is_busy(e) -> bool:
 
 def explain(e, about: str = "") -> str:
     """What went wrong with an AI call, in words the owner can act on."""
+    if isinstance(e, Busy):
+        return ""
     text, low = str(e), str(e).lower()
     who = ALIASES.get(about, about) if about else provider()      # the service being asked about
     service = PROVIDERS.get(who, ("The AI service",))[0]
+    if who == "ollama" and isinstance(e, httpx.ReadTimeout):
+        # Ollama was reached and started answering: it is running, just too slow for the work given to it
+        return ("Ollama is running but answers too slowly for this many recordings at once. Record fewer streams, "
+                "pick a smaller model on the AI page, or allow a longer wait (PEAKCUT_LIVE_AI_TIMEOUT).")
     name = (models() or ["?"])[0]
     m = re.match(r"HTTP (\d{3})\b", text)
     status = m.group(1) if m else ""
@@ -697,10 +714,26 @@ def _openai(model, prompt, schema, timeout=None, temperature=0.4, images=None):
     # Most services accept these two extras; a few models refuse one of them, so they are dropped on a refusal.
     extras = [{"temperature": temperature, "response_format": {"type": "json_object"}}, {"response_format": {"type": "json_object"}}, {}]
     r = None
-    for extra in extras:
-        r = httpx.post(f"{base_url()}/chat/completions", json={**body, **extra}, headers=headers, timeout=timeout or 180)
-        if r.status_code not in (400, 422):
-            break
+    budget = timeout or 180
+    # Only a live call (one that passes its own short timeout) waits for a slot on Ollama; an ordinary video never does.
+    gated = provider() == "ollama" and timeout is not None
+    if gated:
+        import time
+        # A question may wait for a slot only as long as still leaves the answer its usual time. Starting one with
+        # less just gets it cut off half-way, and the half-answer slows every other stream while it runs.
+        reserve = min(budget, config.LOCAL_AI_ANSWER_SECS)
+        began = time.monotonic()
+        if not _local_gate.acquire(timeout=max(budget - reserve, 0.01)):
+            raise Busy("The AI on this machine was busy with other streams, so this check was skipped.")
+        budget = max(budget - (time.monotonic() - began), reserve)
+    try:
+        for extra in extras:
+            r = httpx.post(f"{base_url()}/chat/completions", json={**body, **extra}, headers=headers, timeout=budget)
+            if r.status_code not in (400, 422):
+                break
+    finally:
+        if gated:
+            _local_gate.release()
     if r.status_code != 200:
         _fail(r, model)
     data = _openai_body(r)

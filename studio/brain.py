@@ -288,6 +288,8 @@ def ask_ai(prompt, schema=None, purpose="AI call", timeout=None, audio=None, tem
                 else:
                     out, sent, wrote = ai.call(model, prompt, schema or SCHEMA, timeout, temperature, images=images,
                                                thinking=thinking)
+            except ai.Busy:
+                raise                        # the AI on this machine is full: the next model would wait for the same slots
             except ai.Unreadable as e:       # it answered (and the tokens count), but the answer can't be used
                 usage.record(e.sent, e.wrote, purpose)
                 last = e
