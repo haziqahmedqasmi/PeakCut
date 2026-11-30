@@ -2874,7 +2874,11 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   const toolBar = S.status.no_ffmpeg ? `<div class="vb" role="alert">${ic("warn")}<span><b>PeakCut can't make clips yet: ffmpeg isn't installed on this computer.</b> Open a terminal, run <code>winget install Gyan.FFmpeg</code> (Mac: <code>brew install ffmpeg</code>, Linux: <code>sudo apt install ffmpeg</code>), then close PeakCut and start it again.</span></div>` : "";
   const aiBar = !toolBar && S.status.ai?.problem && me?.is_admin && S.view !== "usage" ? `<div class="vb" role="status">${ic("warn")}<span><b>The AI isn't answering.</b> ${esc(S.status.ai.problem)} PeakCut can't pick clips until this is fixed.</span><button class="btn sm primary" data-act="go" data-v="usage">Open AI</button></div>` : "";
   const diskBar = !toolBar && S.status.disk_full && S.view !== "settings" ? `<div class="vb" role="alert">${ic("warn")}<span><b>The drive PeakCut saves to is almost full, so it can't take new videos.</b> Free up space on it, or move PeakCut's folder to a bigger drive.</span>${me?.is_admin ? `<button class="btn sm primary" data-act="go" data-v="settings" data-tab="storage">Open Storage</button>` : ""}</div>` : "";
-  put($("#vbanner"), toolBar ? toolBar : diskBar ? diskBar : aiBar ? aiBar : upBar ? upBar : me && me.verified === false ? `<div class="vb" role="status">${ic("warn")}<span>Confirm your email to start clipping. We sent a link to <b>${esc(me.email)}</b>.</span><button class="btn sm" data-act="resendverify">Send a new link</button></div>`
+  // the original PeakCut has changes this version doesn't: a notice only, never installed from there
+  const og = S.status.upstream; let ogSeen = ""; try { ogSeen = localStorage.getItem("peakcut_upstream_seen") || ""; } catch {}
+  const origBar = og && og.latest !== ogSeen ? `<div class="vb" role="status">${ic("up")}<span><b>The original PeakCut has ${og.behind} new change${og.behind === 1 ? "" : "s"}</b> that this version doesn't have yet${og.notes && og.notes[0] ? `: ${esc(og.notes[0].title)}` : ""}.</span>
+    <a class="btn sm primary" href="${esc(og.url)}" target="_blank" rel="noopener">See them</a><button class="btn sm ghost" data-act="oglater" aria-label="Hide until the original changes again">Later</button></div>` : "";
+  put($("#vbanner"), toolBar ? toolBar : diskBar ? diskBar : aiBar ? aiBar : upBar ? upBar : origBar ? origBar : me && me.verified === false ? `<div class="vb" role="status">${ic("warn")}<span>Confirm your email to start clipping. We sent a link to <b>${esc(me.email)}</b>.</span><button class="btn sm" data-act="resendverify">Send a new link</button></div>`
     : kk && kk.ready === false && S.view !== "usage" ? `<div class="vb" role="status">${ic("bolt")}<span>${me?.is_admin ? "Add your AI key. PeakCut can't make clips or record until you do." : "The AI isn't set up on this server yet, so no clips can be made."}</span>${me?.is_admin && S.view !== "settings" ? `<button class="btn sm primary" data-act="go" data-v="usage">${ic("plus")}Add AI key</button>` : ""}</div>` : "");
   put($("#tpic"), pic); $("#tpic").classList.toggle("live", !!(c && (c.live_job || liveOn(c).length)));
   put($("#utabs"), tabs); moveInd(); $(".topbar").classList.toggle("tabbed", !!tabs);
@@ -5894,7 +5898,7 @@ async function drawSettings() {
     if (tab === "updates") {
       const u = await api("/api/update");
       body.innerHTML = `<section class="set-sec"><h2>Updates</h2><p class="help">PeakCut looks for a new version on GitHub every minute. Updating keeps your settings, keys, videos and clips.</p>
-        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "unknown")}</dd></div><div><dt>Newer version</dt><dd>${u.found ? `<span class="pill warn">Available</span>` : `<span class="pill ok">${ic("check")}You're up to date</span>`}</dd></div></dl>
+        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "unknown")}</dd></div><div><dt>Newer version</dt><dd>${u.found ? `<span class="pill warn">Available</span>` : `<span class="pill ok">${ic("check")}You're up to date</span>`}</dd></div>${u.upstream_repo ? `<div><dt>Original project</dt><dd>${u.upstream ? `<span class="pill warn">${u.upstream.behind} new change${u.upstream.behind === 1 ? "" : "s"}</span> <a class="lnk" href="${esc(u.upstream.url)}" target="_blank" rel="noopener">See them</a>` : `<span class="pill ok">${ic("check")}Nothing new</span>`}</dd></div>` : ""}</dl>
         ${u.found && u.can ? `<div class="row" style="margin:14px 0"><button class="btn primary" data-act="updnow">Update now</button></div>` : ""}
         <label class="sw" style="margin-top:16px"><input type="checkbox" id="upd_auto" ${u.auto ? "checked" : ""} ${u.can || u.auto ? "" : "disabled"}>Update automatically</label>
         <p class="help" style="margin-top:8px">${u.can ? "When it's on, a new version is installed by itself while nothing is recording or being made, and PeakCut restarts. Off by default." : esc(u.why)}</p></section>`;
@@ -6632,6 +6636,7 @@ document.addEventListener("click", async e => {
       const st = await send("/api/update/install", {});
       S.status.updater = st; drawShell(); return updWatch();
     }
+    if (a === "oglater") { try { localStorage.setItem("peakcut_upstream_seen", S.status.upstream?.latest || ""); } catch {} return drawShell(); }
     if (a === "updlater") { try { localStorage.setItem("peakcut_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
     if (a === "storopen") { await send("/api/storage/open"); return; }
     if (a === "storchange") { S.storOpen = !S.storOpen; S.storNew = ""; return drawSettings(); }

@@ -28,9 +28,13 @@ import httpx
 
 from . import config
 
-REPO = (config.env("PEAKCUT_UPDATE_REPO") or "haziqahmedqasmi/peakcut").strip().strip("/")
-BRANCH = (config.env("PEAKCUT_UPDATE_BRANCH") or "main").strip()
+REPO = (config.env("PEAKCUT_UPDATE_REPO") or "infinity6901/PeakCut").strip().strip("/")
+BRANCH = (config.env("PEAKCUT_UPDATE_BRANCH") or "peakcut-improvements").strip()
 ON = config.env("PEAKCUT_UPDATE_CHECK", "1") != "0" and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", REPO))
+_up = config.env("PEAKCUT_UPSTREAM_REPO")
+UPSTREAM = ("haziqahmedqasmi/peakcut" if _up is None else _up).strip().strip("/")
+UPSTREAM_BRANCH = (config.env("PEAKCUT_UPSTREAM_BRANCH") or "main").strip()
+WATCH = ON and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", UPSTREAM)) and (UPSTREAM.lower(), UPSTREAM_BRANCH) != (REPO.lower(), BRANCH)
 EVERY = 60
 UA = {"User-Agent": "PeakCut-update-check"}
 _state = {"checked": 0.0, "result": None, "seen": "", "notes": None}
@@ -69,12 +73,13 @@ def current() -> str:
 RUNNING = current()       # the code in memory: what PeakCut is actually running until it is restarted
 
 
-def newest() -> str:
+def newest(repo: str = "", branch: str = "") -> str:
     """The commit the project is on right now, from the address git itself asks. "" if it cannot be told."""
-    r = httpx.get(f"https://github.com/{REPO}.git/info/refs", params={"service": "git-upload-pack"}, headers=UA, timeout=15)
+    repo, branch = repo or REPO, branch or BRANCH
+    r = httpx.get(f"https://github.com/{repo}.git/info/refs", params={"service": "git-upload-pack"}, headers=UA, timeout=15)
     if r.status_code != 200:
         return ""                            # a private repository, or GitHub is having a moment
-    m = re.search(rb"([0-9a-f]{40}) refs/heads/" + re.escape(BRANCH).encode() + rb"[\x00\n]", r.content)
+    m = re.search(rb"([0-9a-f]{40}) refs/heads/" + re.escape(branch).encode() + rb"[\x00\n]", r.content)
     return m.group(1).decode() if m else ""
 
 
@@ -130,6 +135,64 @@ def check(force: bool = False):
 def latest():
     """For the pages: what the last look found. Never waits on GitHub."""
     return _state["result"] if ON else None
+
+
+# ---------------------------------------------------------------- the original project: told about, never installed from
+_upstream = {"checked": 0.0, "result": None, "key": None}
+
+
+def _upstream_changes():
+    """(how many commits the original has that this version's branch does not, their first lines newest first), or
+    None if GitHub's API will not say right now. Asked of the original's own repository: GitHub compares a fork's
+    branch with it directly."""
+    mine = f"{REPO.split('/')[0]}:{BRANCH}"
+    r = httpx.get(f"https://api.github.com/repos/{UPSTREAM}/compare/{mine}...{UPSTREAM_BRANCH}", timeout=20,
+                  headers={"Accept": "application/vnd.github+json", **UA})
+    if r.status_code != 200:
+        return None
+    d = r.json()
+    notes = []
+    for c in reversed(d.get("commits") or []):
+        msg = str((c.get("commit") or {}).get("message") or "").strip().splitlines()
+        notes.append({"sha": str(c.get("sha") or "")[:7], "title": (msg[0] if msg else "")[:140],
+                      "date": str(((c.get("commit") or {}).get("committer") or {}).get("date") or "")[:10]})
+    return int(d.get("ahead_by") or 0), notes[:20]
+
+
+def check_upstream(force: bool = False):
+    """Look once at the original project. Returns what the dashboard should say, or None when it has nothing this
+    version lacks (or it cannot be told). The two small address checks run every time; the API is asked only when
+    one of the two branches has moved."""
+    if not WATCH:
+        return None
+    with _lock:
+        now = time.time()
+        if not force and now - _upstream["checked"] < EVERY:
+            return _upstream["result"]
+        _upstream["checked"] = now
+        try:
+            top, mine = newest(UPSTREAM, UPSTREAM_BRANCH), newest()
+        except Exception:  # noqa: BLE001 - offline: what was known stays
+            return _upstream["result"]
+        if not top or not mine:
+            return _upstream["result"]
+        if (top, mine) != _upstream["key"]:
+            try:
+                got = _upstream_changes()
+            except Exception:  # noqa: BLE001
+                got = None
+            if got is None:
+                return _upstream["result"]          # asked again in a minute
+            _upstream["key"] = (top, mine)
+            _upstream["result"] = None if got[0] == 0 else {
+                "latest": top[:7], "behind": got[0], "notes": got[1], "repo": UPSTREAM,
+                "url": f"https://github.com/{UPSTREAM}/commits/{UPSTREAM_BRANCH}"}
+        return _upstream["result"]
+
+
+def latest_upstream():
+    """For the pages: what the last look at the original found. Never waits on GitHub."""
+    return _upstream["result"] if WATCH else None
 
 
 # ---------------------------------------------------------------- updating from the dashboard
@@ -324,6 +387,10 @@ def start(idle=None):
                 found = check()
                 if found and auto_on() and found["latest"] != _inst["failed"] and not _inst["doing"] and _idle() and can_install()[0]:
                     install()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                check_upstream()
             except Exception:  # noqa: BLE001
                 pass
             time.sleep(EVERY)
