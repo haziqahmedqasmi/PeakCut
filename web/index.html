@@ -2616,8 +2616,11 @@ function drawStream() {
   if (pl.dataset.src !== src) {           // only swap the player when the stream changes, never on a refresh
     pl.dataset.src = src;
     const ipHost = /^[\d.]+$|^\[/.test(location.hostname);
+    // Twitch refuses a page opened by a number but accepts "localhost", which is the same machine. The page is not
+    // moved there by itself (sign-in belongs to one address), so this machine's own numbers get a link to it.
+    const here = /^(127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname) && Object.assign(new URL(location.href), {hostname: "localhost"}).href;
     pl.innerHTML = k === "twitch" && ipHost
-      ? `<div class="noembed">${platLogo(k)}<b>Twitch only plays inside sites with a web address</b><span>It will play here once PeakCut is on its domain, or open PeakCut at localhost instead of ${esc(location.hostname)}.</span><a class="btn sm" href="${esc(p.channel)}" target="_blank" rel="noopener">Watch on Twitch ${ic("upright")}</a></div>`
+      ? `<div class="noembed">${platLogo(k)}<b>Twitch only plays inside sites with a web address</b><span>It will play here once PeakCut is on its domain, or open PeakCut by its name (for example localhost) instead of the number ${esc(location.hostname)}.</span>${here ? `<a class="btn sm" href="${esc(here)}">Open at localhost</a>` : ""}<a class="btn sm" href="${esc(p.channel)}" target="_blank" rel="noopener">Watch on Twitch ${ic("upright")}</a></div>`
       : src ? `<iframe src="${src}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${PLAT[k].name} live stream"></iframe>` : "";
     watchLive(pl.querySelector("iframe"));
   }
