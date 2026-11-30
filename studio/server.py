@@ -25,8 +25,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, templates, transcribe, usage)
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, logs, media, posting,
+               profiles, render, safe, templates, transcribe, usage, vault)
 
 from . import tools as _tools  # noqa: E402
 
@@ -86,6 +86,7 @@ def whats_new_page():
 
 @app.on_event("startup")
 def _startup():
+    logs.setup()
     db.init()
     if config.RELEASE_NOTICE:
         threading.Thread(target=_tell_release, daemon=True).start()
@@ -95,6 +96,10 @@ def _startup():
         except OSError:
             pass
     render.install_fonts()
+    try:
+        accounts.seal_existing()      # secrets an older version saved as plain text are locked now (studio/vault.py)
+    except Exception as e:  # noqa: BLE001 - never stops the server from starting
+        print(f"  Could not lock saved secrets: {e}", flush=True)
     if _tools.missing():
         print("\n  " + _tools.HELP + "\n", flush=True)
     if not transcribe.REMOTE and config.env("PEAKCUT_FETCH_MODEL", "1") != "0":     # the speech model: fetched now, in the background, if it was never downloaded
