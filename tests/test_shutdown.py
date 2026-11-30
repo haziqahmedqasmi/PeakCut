@@ -32,7 +32,8 @@ try:
     check("Ctrl+C stops it within a few seconds, even with a page left open", took < 10, f"{took:.1f}s")
     text = (data / "out.txt").read_text()
     check("it says it is stopping, and where the log is", "PeakCut is stopping" in text and "peakcut.log" in text, text[-300:])
-    check("a log file was started", (data / "logs" / "peakcut.log").is_file())
+    lf = data / "logs" / "peakcut.log"
+    check("a log file was started, and says what is running", lf.is_file() and "PeakCut started" in lf.read_text(encoding="utf-8"))
 finally:
     srv.kill(); out.close(); shutil.rmtree(data, ignore_errors=True)
 
@@ -48,4 +49,16 @@ except RuntimeError:
 for h in logs.logging.getLogger("peakcut").handlers: h.flush()
 text = (Path(data2) / "logs" / "peakcut.log").read_text(encoding="utf-8")
 check("a failed clip's whole error is in the log", "clip01" in text and "no such filter" in text and "Traceback" in text)
+# a clip whose part of the video could not be fetched: the reason is in the log, not only on the card
+from studio import media
+def refuse(*a, **k):
+    raise RuntimeError("HTTP Error 403: Forbidden (from yt-dlp)")
+media.download_section = refuse
+job = {"id": "j9", "dir": data2, "options": {"quality": 1080}, "duration": 600, "source": {"url": "https://example/x"}}
+Path(data2, "clips").mkdir(exist_ok=True)
+clip = {"id": "clip03", "start": 100.0, "end": 140.0, "status": "rendering"}
+jobs._fetch_piece_once(job, clip, [])
+for h in logs.logging.getLogger("peakcut").handlers: h.flush()
+text = (Path(data2) / "logs" / "peakcut.log").read_text(encoding="utf-8")
+check("the card says it failed, and the log says why", clip["status"] == "error" and "clip03" in text and "403" in text)
 print("ALL PASSED" if not fails else f"{len(fails)} failed"); shutil.rmtree(data2, ignore_errors=True); sys.exit(1 if fails else 0)

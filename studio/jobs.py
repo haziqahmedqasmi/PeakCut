@@ -228,6 +228,10 @@ def _set(job, **kw):
     kw.pop("_final", None)
     with _lock:
         job.update(kw)
+    if kw.get("stage"):
+        log.info("Video %s: %s", job.get("id"), kw["stage"])        # a timeline of what each video went through
+    if kw.get("status") == "error" and kw.get("error"):
+        log.warning("Video %s stopped: %s", job.get("id"), kw["error"])
     save(job)
 
 
@@ -880,6 +884,7 @@ def _wait_for_clips(job, futures, began, workers):
             t = began.get(clip["id"])
             if (t and time.time() - t > CLIP_MINUTES * 60) or (not t and given_up >= workers):
                 given_up += 1
+                log.warning("Clip %s of video %s was stopped: it took longer than %g minutes", clip.get("id"), job.get("id"), CLIP_MINUTES)
                 clip.update(status="error", error=late)
                 creators.log(job["creator"], f"Clip stopped after {CLIP_MINUTES:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
                 save(job)
@@ -1151,9 +1156,11 @@ def _fetch_piece_once(job, clip, full_audio):
         clip["start"], clip["end"] = max(clip["start"], clip["src_offset"]), min(clip["end"], clip["src_end"])
         job.setdefault("width", meta["width"])
         job.setdefault("height", meta["height"])
-    except media.YouTubeBlocked:
+    except media.YouTubeBlocked as e:
+        log.warning("YouTube refused the part for clip %s of video %s: %s", clip.get("id"), job.get("id"), e)
         clip.update(status="error", error="YouTube didn't send this part of the video just now. Press Try again in a few minutes.")
     except Exception as e:  # noqa: BLE001
+        log.exception("Could not fetch the part for clip %s of video %s", clip.get("id"), job.get("id"))
         clip.update(status="error", error=f"Could not fetch this part of the video: {safe.friendly(e, 250)}")
 
 
