@@ -15,6 +15,7 @@ from pathlib import Path
 from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, logs, media, quality, render, roman, safe, templates, transcribe, usage
 
 log = logs.get("jobs")
+_step: dict = {}          # (video, clip) -> what that clip is doing right now, for the log when one is stopped
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -884,7 +885,8 @@ def _wait_for_clips(job, futures, began, workers):
             t = began.get(clip["id"])
             if (t and time.time() - t > CLIP_MINUTES * 60) or (not t and given_up >= workers):
                 given_up += 1
-                log.warning("Clip %s of video %s was stopped: it took longer than %g minutes", clip.get("id"), job.get("id"), CLIP_MINUTES)
+                log.warning("Clip %s of video %s was stopped after %g minutes; the last thing it was doing: %s", clip.get("id"), job.get("id"),
+                            CLIP_MINUTES, _step.get((job.get("id"), clip.get("id")), "never started (waiting for a free worker)"))
                 clip.update(status="error", error=late)
                 creators.log(job["creator"], f"Clip stopped after {CLIP_MINUTES:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
                 save(job)
@@ -1314,8 +1316,12 @@ def _run_job(job):
 
     def make(clip, words_now):
         began[clip["id"]] = time.time()
+        log.info("Clip %s of video %s: started", clip["id"], job["id"])
+        _step[(job["id"], clip["id"])] = "getting the whole video or its part"
         if src["type"] == "url" and (pieces or not whole_video()):
             _fetch_piece(job, clip, audio)
+            log.info("Clip %s of video %s: its part of the video is %s", clip["id"], job["id"], "not available" if clip["status"] == "error" else "downloaded")
+        _step[(job["id"], clip["id"])] = "writing the words with the speech model"
         if clip["status"] != "error" and clip.get("captions", True) and yt_model:
             # The clip was found with YouTube's transcript. What is shown on screen comes from our own model,
             # run on just this clip: full punctuation, nothing blanked out, timings to the word.
@@ -1329,7 +1335,10 @@ def _run_job(job):
                 exact[clip["id"]] = (a0 / 16000, b0 / 16000, tw)
                 words_now = tw
         if clip["status"] != "error":
+            log.info("Clip %s of video %s: making the clip", clip["id"], job["id"])
+            _step[(job["id"], clip["id"])] = "rendering with ffmpeg"
             render_one(job, clip, words_now)
+            log.info("Clip %s of video %s: finished (%s) after %.0f s", clip["id"], job["id"], clip.get("status"), time.time() - began[clip["id"]])
 
     cpus = os.cpu_count() or 4
     # clips are made side by side: most of a clip's time is waiting (its piece downloading, the AI listening), not CPU.

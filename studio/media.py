@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import config
+from . import config, logs
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -124,11 +124,15 @@ def run(cmd, cwd=None, timeout=3600):
     return p.stdout
 
 
+log = logs.get("media")
+
+
 class _Quiet:
+    """Nothing on the screen, but what yt-dlp warns about or fails on is written to the log file."""
     def debug(self, m): pass
     def info(self, m): pass
-    def warning(self, m): pass
-    def error(self, m): pass
+    def warning(self, m): log.warning("yt-dlp: %s", str(m)[:400])
+    def error(self, m): log.error("yt-dlp: %s", str(m)[:400])
 
 
 def _ydl(opts):
@@ -351,7 +355,10 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     def work(x):
         with _ydl({**opts, **x}) as ydl:
             ydl.download([url])
+    began = time.time()
+    log.info("Downloading %s (%.0f s to %.0f s) as %s", url, start, end, stem)
     _yt(url, work)
+    log.info("Downloaded %s in %.0f s", stem, time.time() - began)
     return _biggest(out_dir, stem)
 
 

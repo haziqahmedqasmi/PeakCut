@@ -7,7 +7,9 @@ import tempfile
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates
+from . import config, logs, roman, split, templates
+
+log = logs.get("render")
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -804,6 +806,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
     encoders = encoders_to_try()
     err, ok = None, False
     for label, enc in encoders:
+        log.info("Making %s with %s", name, label)
         p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
         if p.returncode == 0:
@@ -812,6 +815,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             ok = True
             break
         err = p.stderr[-1200:]
+        log.warning("Making %s with %s failed (code %s): %s", name, label, p.returncode, err[-300:].strip())
         if label != "x264":
             _hw_state[label] = False
     if not ok:
