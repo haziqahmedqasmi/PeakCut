@@ -115,6 +115,7 @@ def main() -> int:
                 ("secrets kept locked in their files", ["tests/test_vault.py"]),
                 ("video cards: tried first, left out when they fail", ["tests/test_encoders.py"]),
                 ("the log: plain, JSON, tracebacks", ["tests/test_logs.py"]),
+                ("Ctrl+C stops PeakCut; a failed clip is written to the log file", ["tests/test_shutdown.py"]),
                 ("posting: side by side, refusals, waiting and trying again", ["tests/test_posting.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)

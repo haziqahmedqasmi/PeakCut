@@ -12,7 +12,9 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, logs, media, quality, render, roman, safe, templates, transcribe, usage
+
+log = logs.get("jobs")
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -416,7 +418,7 @@ def _live_worker():
         try:
             fn()
         except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            log.exception("A background task failed")
 
 
 def delete(jid):
@@ -852,8 +854,9 @@ def render_one(job, clip, words):
                 try:
                     fn(job, clip)
                 except Exception:  # noqa: BLE001
-                    traceback.print_exc()
+                    log.exception("A background task failed")
     except Exception as e:  # noqa: BLE001
+        log.exception("Clip %s of video %s could not be made", clip.get("id"), job.get("id"))     # the full error, in data/logs/peakcut.log
         clip.update(status="error", error=safe.friendly(e, 400))
         creators.log(job["creator"], f"Clip failed: {safe.friendly(e, 200)}")
     save(job)
@@ -1070,7 +1073,7 @@ def _housekeeping_loop():
                 print(f"[PeakCut] housekeeping freed {got['bytes'] / 1e9:.1f} GB: {got['videos']} finished videos, "
                       f"{got['recordings']} old recordings", flush=True)
         except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            log.exception("A background task failed")
         time.sleep(6 * 3600)
 
 
@@ -1499,7 +1502,7 @@ def _run_job(job):
     try:
         slim(job, audio)                 # only the clips are kept from here on (only with PEAKCUT_TIDY=1)
     except Exception:  # noqa: BLE001 - the video is done either way; housekeeping tries again later
-        traceback.print_exc()
+        log.exception("A background task failed")
     del audio
 
 
@@ -1510,7 +1513,7 @@ def _worker(quick_only=False):
             try:
                 a()
             except Exception:  # noqa: BLE001
-                traceback.print_exc()
+                log.exception("A background task failed")
             continue
         job = _jobs.get(a)
         if not job:
@@ -1544,6 +1547,7 @@ def _worker(quick_only=False):
                     c.update(status="dropped", error=None)        # not made: gone, not shown as a failed clip
             _set(job, status="error", error=CANCELLED, stage="Cancelled", _final=True)
         except Exception as e:  # noqa: BLE001
+            log.exception("Video %s stopped", job.get("id"))
             (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
             if kind == "job":
                 for c in job["clips"]:

@@ -8,6 +8,7 @@ import hmac
 import ipaddress
 import json
 import os
+import sys
 import re
 import shutil
 import threading
@@ -2595,7 +2596,9 @@ def _wait_for_port(seconds: int = 40):
 def main():
     if os.environ.pop("PEAKCUT_RESTARTING", ""):
         _wait_for_port()
-    print(f"\n  PeakCut is running:  {config.PUBLIC_URL}\n")
+    logs.setup()
+    print(f"\n  PeakCut is running:  {config.PUBLIC_URL}")
+    print(f"  What happens, and what fails, is written to {getattr(logs.logging.getLogger('peakcut'), 'log_file', 'the console')}\n", flush=True)
     if not config.ACCOUNTS and (config.HTTPS or config.HOST not in ("127.0.0.1", "localhost", "::1")):
         print("  Sign-in is off, so anyone who can reach this address can use PeakCut and its AI key.\n"
               "  On a server other people can reach, set PEAKCUT_ACCOUNTS=1 in .env.\n", flush=True)
@@ -2609,9 +2612,31 @@ def main():
                     reload_dirs=[str(config.ROOT / "studio")], reload_includes=["*.py"],
                     proxy_headers=_trust_proxy(), forwarded_allow_ips=list(_PROXY_CIDRS), **tls)
         return
-    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning", backlog=4096,
+    # a page left open in the browser holds its connection: a limit, so stopping never waits for it for ever
+    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning", backlog=4096, timeout_graceful_shutdown=3,
                 proxy_headers=_trust_proxy(), forwarded_allow_ips=list(_PROXY_CIDRS), **tls)
 
 
+def _exit_now():
+    """PeakCut was asked to stop (Ctrl+C, or the window closed). The video and recording workers run in the background
+    and Python would wait for every one of them, a video being made included, so that Ctrl+C seemed to do nothing.
+    Whatever was being made is picked up again, or marked for a retry, the next time PeakCut starts."""
+    print("\n  PeakCut is stopping.\n", flush=True)
+    try:
+        db.engine.dispose()
+    except Exception:  # noqa: BLE001
+        pass
+    for h in logs.logging.getLogger("peakcut").handlers:
+        try:
+            h.flush()
+        except Exception:  # noqa: BLE001
+            pass
+    sys.stdout.flush()
+    os._exit(0)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        _exit_now()
