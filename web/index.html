@@ -5864,7 +5864,7 @@ document.addEventListener("change", async e => {
     }
     if (t.id === "cd_tpl") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), b = $("#clipdlg [data-act=cdremake]");
-      if (b) b.hidden = !c || t.value === (tplOf(c.template) ? c.template : "") || !t.value;
+      if (b) b.hidden = !c || (c.status !== "error" && (t.value === (tplOf(c.template) ? c.template : "") || !t.value));
     }
   } catch (er) { toast(er.message, "bad"); }
 });
@@ -6047,7 +6047,7 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Caption</label><textarea data-tx="description" rows="3" maxlength="2000" placeholder="Write a caption">${esc(c.description)}</textarea></div>
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
-          <button class="btn sm primary" data-act="cdremake" hidden>${ic("scissors")}Make again</button></div>
+          <button class="btn sm primary" data-act="cdremake"${c.status === "error" ? "" : " hidden"}>${ic("scissors")}Make again</button></div>
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
         <div class="ce3-line"></div>
         <div id="dposts"></div>
@@ -6612,8 +6612,8 @@ document.addEventListener("click", async e => {
     if (a === "tour") return startTour();
     if (a === "whatsnew") return go("updates");
     if (a.startsWith("tpl") || a === "gotpls" || a === "cbopts" || a === "cbsave") return tplAct(a, d);
-    if (a === "cdremake") { const v = $("#cd_tpl")?.value; if (!v) return;
-      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, {template: v}); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
+    if (a === "cdremake") { const v = $("#cd_tpl")?.value;   // no style picked (a clip that failed): make it again as it was
+      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, v ? {template: v} : {}); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
     if (a === "settab") { e.preventDefault(); if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       S.tplEdit = null; S.stab = d.k; remember("settings", d.k); return drawSettings(); }
     if (a === "updseen") { try { localStorage.setItem("peakcut_updated_seen", S.status.updated?.version || ""); } catch {} return drawShell(); }

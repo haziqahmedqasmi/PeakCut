@@ -302,7 +302,7 @@ def _load_file(f: Path, uid: str):
                 c["status"] = "queued"  # a single clip being re-made: jobs.start() makes it again
                 job.setdefault("remake", []).append(c["id"])
             else:
-                c.update(status="error", error="Interrupted by a restart. Open it and press Save and re-make.")
+                c.update(status="error", error="Interrupted by a restart. Open it and press Make again.")
     _jobs[job["id"]] = job
     _by_user.setdefault(uid, {})[job["id"]] = job
 
@@ -875,7 +875,7 @@ def _wait_for_clips(job, futures, began, workers):
     freezes) used to keep the whole video "in progress", and no other clip could be re-made. Now it is marked as
     failed after CLIP_MINUTES and the video finishes with the clips that did work."""
     left, given_up = list(futures), 0
-    late = "This clip took too long and was stopped. Open it and press Save and re-make to try again."
+    late = "This clip took too long and was stopped. Open it and press Make again to try again."
     while left:
         still = []
         for f, clip in left:
