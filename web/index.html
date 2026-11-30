@@ -964,6 +964,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 .lc-foot{display:flex;flex-direction:column;gap:10px;padding:11px 12px 12px}
 .lc-title{font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+/* Rising now: a streamer's new video gaining views faster than their usual */
+.sc-rise{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px 0 6px;border-radius:5px;background:var(--brand-ink);color:#fff;font-size:11.5px;font-weight:800}
+.sc-rise svg{width:12px;height:12px}
 
 /* a famous streamer, offline: a short cover, their logo, one button */
 .fc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
@@ -3462,6 +3465,36 @@ function drawCampaigns() {
   put(box, rows.length ? `<div class="cp-grid">${rows.map(r => cpCard(r)).join("")}</div>` : `<div class="dz-empty">No campaign matches that search.</div>`);
 }
 // Home: the four most popular campaigns, under the live streams
+/* ---------------------------------------------------------------- Rising now
+   Your streamers' newest YouTube videos, the ones gaining views fastest first (studio/rising.py), each one click
+   away from being clipped with that streamer's own settings. */
+const riseOn = () => S.creators.some(c => c.channels?.youtube);
+async function loadRising() {
+  if (!riseOn()) return drawRising();
+  if (S.rise && !S.rise.err && Date.now() - (S.riseAt || 0) < 300000) return drawRising();
+  drawRising();
+  try { S.rise = await api("/api/rising"); S.riseAt = Date.now(); } catch (e) { S.rise = {err: e.message}; }
+  drawRising();
+}
+function riseCard(v) {
+  const btn = v.clipped ? `<button class="btn on" data-act="go" data-v="c:${esc(v.creator)}" data-t="clips">${ic("check")}Clipped · see clips</button>`
+    : v.started ? `<button class="btn on" data-act="go" data-v="c:${esc(v.creator)}" data-t="clips">${ic("check")}Clipping · see progress</button>`
+    : `<button class="btn primary" data-act="riseclip" data-u="${esc(v.url)}" data-c="${esc(v.creator)}">${ic("scissors")}Clip this</button>`;
+  return `<article class="lc">
+    <a class="lc-media" href="${esc(v.url)}" target="_blank" rel="noopener" title="Open on YouTube">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy">` : `<span class="sc-none"></span>`}
+      <span class="lc-tl">${v.rising ? `<span class="sc-rise">${ic("bolt")}${v.pace}× usual</span>` : ""}<span class="sc-vw">${fmtK(v.views)} views</span></span>
+      <div class="lc-over"><div><b title="${esc(v.name)}">${esc(v.name)}</b><span>${fmtK(Math.round(v.per_hour))} views an hour · ${ago(v.published)}</span></div></div></a>
+    <div class="lc-foot"><span class="lc-title" title="${esc(v.title)}">${esc(v.title)}</span>${btn}</div></article>`;
+}
+function drawRising() {
+  const box = $("#homeRise"); if (!box) return;
+  if (!riseOn()) return put(box, "");
+  const r = S.rise, vs = Array.isArray(r?.videos) ? r.videos.slice(0, 8) : [];
+  put(box, `<section class="hl"><div class="dz-head"><div><h3>Rising now</h3><p>Your streamers' newest videos, fastest-growing first.</p></div></div>
+    ${!r ? dzSk(4, "lc-grid") : r.err ? `<div class="dz-empty">${esc(r.err)}</div>`
+      : !vs.length ? `<div class="dz-empty">No new videos from your streamers in the last two weeks.</div>` : `<div class="lc-grid">${vs.map(riseCard).join("")}</div>`}
+    ${r?.failed?.length ? `<p class="sub" style="margin-top:8px">Couldn't read ${esc(r.failed.join(", "))} from YouTube just now.</p>` : ""}</section>`);
+}
 function drawHomeCamps() {
   const box = $("#homeCamps"); if (!box) return;
   const rows = S.cp.rows;
@@ -3539,7 +3572,7 @@ function go(v, tab, fromHistory) {
   if (window._gaStop) { window._gaStop(); window._gaStop = null; }
   $("#heroSlot").innerHTML = v === "overview" ? `<section class="hero"><div class="ga-bg" id="appAscii" aria-hidden="true"></div>${updCard()}<h2>What do you want to clip today?</h2>
       <p>Paste a link or drop in videos. You get captioned shorts back.</p><div id="add"></div></section>` : "";
-  if (v === "overview") { view.innerHTML = `<div id="homeLive"></div><div id="homeCamps"></div><div id="ov"></div>`; drawHomeLive(); loadHomeLive(); drawHomeCamps(); if (!S.cp.rows || Date.now() - (S.cp.at || 0) > 600000) loadCampaigns(); }
+  if (v === "overview") { view.innerHTML = `<div id="homeRise"></div><div id="homeLive"></div><div id="homeCamps"></div><div id="ov"></div>`; loadRising(); drawHomeLive(); loadHomeLive(); drawHomeCamps(); if (!S.cp.rows || Date.now() - (S.cp.at || 0) > 600000) loadCampaigns(); }
   else if (v === "library") view.innerHTML = `<div id="add"></div><div id="jobs"></div>`;
   else if (v === "settings") view.innerHTML = `<div id="sform"></div>`;
   else if (v === "usage") { view.innerHTML = `<div id="aikey"></div><div id="usage"></div>`; drawAiKey(); loadUsage(); }
@@ -6188,7 +6221,7 @@ async function tick() {
     });
     if (got.ai) S.status.ai = got.ai;
     if (got.unread != null) { const more = got.unread > (S.status.unread || 0); S.status.unread = got.unread; if (more) checkNew(); }
-    if (S.view === "overview") { S.overview = await api("/api/overview"); S.ovAt = Date.now(); }
+    if (S.view === "overview") { S.overview = await api("/api/overview"); S.ovAt = Date.now(); loadRising(); }
     if (creatorId() && !creator()) return go("overview");
     render();
   } catch {}
@@ -6551,6 +6584,15 @@ document.addEventListener("click", async e => {
       return;
     }
     if (a === "dzopen") return go("c:" + d.c);
+    if (a === "riseclip") {        // Rising now: clip that video with the streamer's own settings
+      b.disabled = true;
+      try {
+        const j = await send("/api/jobs", {url: d.u, creator: d.c});
+        if (j?.id && !jobOf(j.id)) S.jobs.unshift(j);
+        const v = S.rise?.videos?.find(x => x.url === d.u && x.creator === d.c); if (v) v.started = true;
+        drawRising(); toast("Clipping it now with this streamer's settings. Its clips show on their page.", "ok"); return tick();
+      } finally { b.disabled = false; }
+    }
     if (a === "gta") return gtaOpen();
     if (a === "gtago") return gtaGo(b, d.k);
     if (a === "gtaopen") { $("#formdlg").close(); return go("c:" + d.c, "clips"); }
