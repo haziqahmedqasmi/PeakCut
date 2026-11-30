@@ -114,6 +114,7 @@ def main() -> int:
                 ("no working AI key, no clipping", ["tests/test_need_key.py"]),
                 ("secrets kept locked in their files", ["tests/test_vault.py"]),
                 ("video cards: tried first, left out when they fail", ["tests/test_encoders.py"]),
+                ("YouTube downloads: JavaScript runtime found and used", ["tests/test_js_runtime.py"]),
                 ("the log: plain, JSON, tracebacks", ["tests/test_logs.py"]),
                 ("Ctrl+C stops PeakCut; a failed clip is written to the log file", ["tests/test_shutdown.py"]),
                 ("posting: side by side, refusals, waiting and trying again", ["tests/test_posting.py"])]

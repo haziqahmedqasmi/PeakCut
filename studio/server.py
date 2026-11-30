@@ -2598,6 +2598,9 @@ def main():
         _wait_for_port()
     logs.setup()
     logs.get("server").info("PeakCut started: version %s, Python %s, data folder %s", (updates.RUNNING or "unknown")[:7], sys.version.split()[0], config.DATA_DIR)
+    if not media.js_runtimes():
+        logs.get("server").warning(media.JS_HELP)
+        print("\n  " + media.JS_HELP, flush=True)
     print(f"\n  PeakCut is running:  {config.PUBLIC_URL}")
     print(f"  What happens, and what fails, is written to {getattr(logs.logging.getLogger('peakcut'), 'log_file', 'the console')}\n", flush=True)
     if not config.ACCOUNTS and (config.HTTPS or config.HOST not in ("127.0.0.1", "localhost", "::1")):

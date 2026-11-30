@@ -1,6 +1,7 @@
 """Getting video in: link download, probing, audio extraction, loudness."""
 import json
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -135,12 +136,28 @@ class _Quiet:
     def error(self, m): log.error("yt-dlp: %s", str(m)[:400])
 
 
+JS_RUNTIMES = ("deno", "node", "bun", "quickjs")
+
+
+def js_runtimes() -> dict:
+    """The JavaScript programs on this computer that yt-dlp can use. YouTube hides its video addresses behind a small
+    puzzle written in JavaScript; without one of these, YouTube still answers but slows each download to a crawl (and
+    may leave out the sharpest formats). yt-dlp only looks for Deno by default, so every one found is switched on."""
+    return {name: {} for name in JS_RUNTIMES if shutil.which(name)}
+
+
+JS_HELP = ("YouTube downloads will be very slow or fail: this computer has no JavaScript runtime for them. Install one, then "
+           "close PeakCut and start it from a new window. Windows: winget install DenoLand.Deno   (or Node.js: "
+           "winget install OpenJS.NodeJS.LTS). Mac: brew install deno. Linux: see https://deno.com")
+
+
 def _ydl(opts):
     import yt_dlp
+    found = js_runtimes()
     # a channel or playlist link is answered as "a list" straight away, never walked video by video
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
-                             "concurrent_fragment_downloads": 4, **opts})
+                             "concurrent_fragment_downloads": 4, **({"js_runtimes": found} if found else {}), **opts})
 
 
 def _video_format(height):
@@ -347,6 +364,9 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     exact=True the cut is made at exactly `start` instead (slower), for when there is nothing to match against."""
     from yt_dlp.utils import download_range_func
     out_dir.mkdir(parents=True, exist_ok=True)
+    if height > 1080 and is_youtube(url) and not js_runtimes():
+        log.warning("No JavaScript runtime: asking YouTube for %s at 1080p instead of %sp, as 4K comes down far too slowly", stem, height)
+        height = 1080
     opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
             "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
     if exact:
