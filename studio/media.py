@@ -160,8 +160,15 @@ def _ydl(opts):
                              "concurrent_fragment_downloads": 4, **({"js_runtimes": found} if found else {}), **opts})
 
 
-def _video_format(height):
-    return f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]/b"
+def _video_format(height, hls=False):
+    base = f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]/b"
+    if hls:
+        # Cutting a part out of YouTube's separate DASH video and audio files makes ffmpeg stall or fail ("could not
+        # seek", "partial file"). The same streams as HLS (m3u8) are cut into pieces that ffmpeg can jump straight to,
+        # so a part comes down in seconds. The ordinary choice stays as the fallback.
+        return (f"bv*[protocol^=m3u8][height<={height}][vcodec^=avc1]+ba[protocol^=m3u8]/"
+                f"bv*[protocol^=m3u8][height<={height}]+ba[protocol^=m3u8]/{base}")
+    return base
 
 
 def _biggest(job_dir: Path, stem: str) -> Path:
@@ -367,7 +374,8 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     if height > 1080 and is_youtube(url) and not js_runtimes():
         log.warning("No JavaScript runtime: asking YouTube for %s at 1080p instead of %sp, as 4K comes down far too slowly", stem, height)
         height = 1080
-    opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
+    opts = {"format": _video_format(height, hls=is_youtube(url)), "merge_output_format": "mp4",
+            "outtmpl": str(out_dir / (stem + ".%(ext)s")),
             "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
     if exact:
         opts["force_keyframes_at_cuts"] = True
