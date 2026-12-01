@@ -1716,6 +1716,7 @@ a.cw-r:hover{background:#EDE3DB}a.cw-r:hover>svg{color:var(--text)}
 .fs-h{position:absolute;top:0;bottom:0;width:14px;margin:0 -7px;border:0;padding:0;border-radius:6px;background:var(--brand);cursor:ew-resize;box-shadow:0 0 0 2px #0008}
 .fs-h::after{content:"";position:absolute;left:5px;right:5px;top:22px;bottom:22px;border-left:2px solid #fff9;border-right:2px solid #fff9}
 .fs-h.l{left:var(--s)}.fs-h.r{left:var(--e)}.fs-h:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.pv-pic{position:absolute;height:auto;pointer-events:none;opacity:.95}
 .st-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.st-row label{display:flex;gap:4px;align-items:center;font-size:12px}
 .st-row input[type=number]{width:64px}.st-th{width:34px;height:34px;object-fit:contain;border-radius:6px;background:#8883}
 .st-tl{position:relative;height:28px;border-radius:8px;background:#8881;margin:6px 0;overflow:hidden}.st-tl i{position:absolute;height:6px;border-radius:3px;background:var(--brand);margin-top:3px}
@@ -6148,7 +6149,8 @@ function cdStudioDraw() {
 function cdStudioSet(k, v) {
   const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
   if (JSON.stringify(v) === JSON.stringify(c[k] ?? (k === "music" ? null : []))) delete D.draft[k]; else D.draft[k] = v;
-  cdSync(); cdStudioDraw();
+  if (D.view !== "preview" && k) cdView("preview");
+  cdPaint(); cdStudioDraw();
 }
 async function cdStudioChange(e) {
   const t = e.target, c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
@@ -6249,7 +6251,9 @@ function cdPaint() {
     <div class="cp9-hook" style="top:${y(g.hook)}" contenteditable="plaintext-only" spellcheck="false" data-live="hook" title="Click to change the big text">${esc(cdVal(c, "hook") || "")}</div>
     ${e?.overlay_text ? `<div class="cp9-note" style="top:${y(g.hook + 120)}">${esc(e.overlay_text)}</div>` : ""}
     <div class="cp9-cap" style="top:${y(g.cap)};font-family:${look.font},sans-serif;font-weight:${look.w || 400}">${cap.slice(0, -1).map(esc).join(" ")} <span style="color:${look.hl}">${esc(cap.at(-1) || "")}</span></div>
-    ${logo}</div>`);
+    ${logo}${(cdVal(c, "pictures") || []).map(p => { const v = p.pos[0] === "t" ? "top:3.1%" : p.pos[0] === "b" ? "bottom:16.7%" : "top:50%;margin-top:-" + (p.size / 4) + "%",
+        h = p.pos[1] === "l" ? "left:3.7%" : p.pos[1] === "r" ? "right:3.7%" : "left:" + ((100 - p.size) / 2) + "%";
+      return `<img class="pv-pic" src="/api/studio/pictures/${encodeURIComponent(p.file)}" alt="" style="${v};${h};width:${p.size}%" title="Shown from ${p.start}s to ${p.end}s">`; }).join("")}</div>`);
   cdSync();
 }
 function cdSync() {        // the controls and the draft bar follow the draft
@@ -6919,7 +6923,7 @@ document.addEventListener("click", async e => {
     if (a === "cdupdate" || a === "cdcopy") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), body = {};
       ["hook", "style", "layout", "start", "end"].forEach(k => body[k] = cdVal(c, k));
-      if (a === "cdupdate") { body.music = cdVal(c, "music") || null; body.pictures = cdVal(c, "pictures") || []; }
+      body.music = cdVal(c, "music") || null; body.pictures = cdVal(c, "pictures") || [];
       if (a === "cdupdate") { await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Updating the video. Posts wait for the new version.", "ok"); D.draft = {}; await tick(); return drawClipDlg(true); }
       const r = await send(`/api/jobs/${D.jid}/clips/${D.cid}/copy`, body); D.draft = {}; await send(`/api/jobs/${D.jid}/clips/${D.cid}`, {draft: {}}, "PATCH");
       toast("Making a new clip. This one stays as it is.", "ok"); await tick(); if (r?.clip) { D.cid = r.clip; drawClipDlg(true); } return;
