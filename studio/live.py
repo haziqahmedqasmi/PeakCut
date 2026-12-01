@@ -872,7 +872,11 @@ class Session:
                 self.facecam_box = self._find_facecam(clip["src"])
                 self.facecam_checked = True
             if self.facecam_box:
-                clip["facecam"] = self.facecam_box
+                # The streamer may have stepped away: an empty chair is not worth a quarter of the picture.
+                if facecam.occupied(clip["src"], self.facecam_box):
+                    clip["facecam"] = self.facecam_box
+                else:
+                    clip["cam_hidden"] = True
         jobs.render_one(self.job, clip, list(self.words))
 
     def _cut(self, clip) -> bool:
@@ -996,6 +1000,16 @@ class Session:
         if end < 5:
             raise ValueError("Nothing has been recorded yet.")
         self.manual.append({"start": max(0.0, end - seconds), "end": end})
+
+    def mark(self, before=25.0, after=10.0):
+        """A moment the person marked: a clip from a little before it to a little after it."""
+        now = self.samples / SR
+        if self.seg_clock and self.seg_clock < now:
+            now = self.seg_clock
+        if now < 5:
+            raise ValueError("Nothing has been recorded yet.")
+        self.manual.append({"start": max(0.0, now - before), "end": now + after, "why": "Marked by you"})
+        return round(now, 1)
 
     def _save_state(self):
         with self.lock:

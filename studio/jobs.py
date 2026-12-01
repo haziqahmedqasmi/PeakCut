@@ -840,7 +840,10 @@ def render_one(job, clip, words):
         who = creators.get(job["creator"]) if job.get("creator") else None
         if who or job.get("campaign"):   # its campaign's hashtags first, the campaign's logo and small text on the video
             clip["hashtags"] = creators.with_tags(who, clip.get("hashtags"), job.get("campaign"))
-        extras = creators.clip_extras(who, job.get("campaign")) if (who or job.get("campaign")) else None
+        try:
+            extras = creators.clip_extras(who, job.get("campaign")) or None
+        except ctx.NoUser:             # no account in this context: nothing of an account's goes on the video
+            extras = None
         if isinstance(clip.get("look"), dict) and clip["look"].get("cam"):       # a style with the streamer's cam
             box = clip["look"].get("cam_src") or _cam_box(job, who, src)          # drawn on the style, else found
             if box:

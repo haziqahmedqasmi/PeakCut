@@ -78,6 +78,7 @@ def _from_dashboard() -> dict:
         raw = data.get("key")
         if isinstance(raw, str) and raw:
             data["key"] = vault.unseal(raw)          # kept locked in the file, open only in memory
+            data["extra_keys"] = [vault.unseal(x) for x in data.get("extra_keys") or [] if isinstance(x, str) and x][:MAX_EXTRA]
             if not vault.is_sealed(raw):
                 at = _seal_old_file(data) or at      # a key saved as plain text by an older version: locked now
         _saved.update(at=at, data=data)
@@ -90,7 +91,8 @@ def _seal_old_file(data: dict):
     f = _file()
     tmp = f.with_suffix(".mig")
     try:
-        vault.write_private(tmp, json.dumps({**data, "key": vault.seal(data["key"])}))
+        vault.write_private(tmp, json.dumps({**data, "key": vault.seal(data["key"]),
+                                             "extra_keys": [vault.seal(x) for x in data.get("extra_keys") or []]}))
         tmp.replace(f)
         return f.stat().st_mtime_ns
     except OSError:
@@ -104,7 +106,8 @@ def current() -> dict:
     return {"provider": ALIASES.get(p, p),
             "models": list(d["models"]) if d.get("provider") else list(config.AI_MODELS),
             "base_url": (str(d.get("base_url") or "") if d.get("provider") else config.AI_BASE_URL).rstrip("/"),
-            "key": str(d["key"]) if d.get("provider") and "key" in d else config.ai_key()}
+            "key": str(d["key"]) if d.get("provider") and "key" in d else config.ai_key(),
+            "extra_keys": [str(x) for x in d.get("extra_keys") or []] if d.get("provider") else []}
 
 
 def provider() -> str:
@@ -115,8 +118,34 @@ def models() -> list:
     return current()["models"]
 
 
+MAX_EXTRA = 2          # up to 3 keys in all: the main one and two more
+_turn = {"i": 0}
+
+
+def all_keys() -> list:
+    """The main key, then the extra ones. When one service limits a key, the next call uses the next key."""
+    c = current()
+    return [k for k in [c["key"], *c["extra_keys"]] if k]
+
+
 def key() -> str:
-    return current()["key"]
+    ks = all_keys()
+    return ks[_turn["i"] % len(ks)] if ks else ""
+
+
+def rotate() -> bool:
+    """Move on to the next key (after a limit was hit). False when there is only one."""
+    if len(all_keys()) < 2:
+        return False
+    _turn["i"] += 1
+    return True
+
+
+def scrub(text: str) -> str:
+    """Text with every key of ours taken out of it."""
+    for k in all_keys():
+        text = text.replace(k, "<key>")
+    return text
 
 
 def label() -> str:
@@ -138,13 +167,14 @@ def public() -> dict:
     its last four characters so the owner can tell which key it is."""
     c = current()
     return {"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "has_key": bool(c["key"]),
-            "key_hint": c["key"][-4:] if len(c["key"]) >= 12 else "", "ready": ready(), "label": label(),
+            "key_hint": c["key"][-4:] if len(c["key"]) >= 12 else "",
+            "extra_hints": [x[-4:] if len(x) >= 12 else "\u2022" for x in c["extra_keys"]], "ready": ready(), "label": label(),
             "saved_here": bool(_from_dashboard().get("provider")),
             "providers": [{"id": k, "label": v[0], "address": v[1], "needs_key": k not in NO_KEY, "key_url": v[3], "example": v[4]}
                           for k, v in PROVIDERS.items()]}
 
 
-def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
+def save(provider_id: str, model_ids, address: str = "", new_key=None, extra_keys=None) -> dict:
     """Save the choice made in the dashboard. `new_key` None keeps the key that is already there (the page never
     has it to send back); an empty string removes it."""
     p = ALIASES.get(str(provider_id or "").strip().lower(), str(provider_id or "").strip().lower())
@@ -166,11 +196,24 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
     k = old["key"] if new_key is None and old["provider"] == p else str(new_key or "").strip()[:400]
     if not k and p not in NO_KEY:
         raise ValueError("Paste the key for this service.")
+    # extra keys: None keeps the ones saved (when the service is the same); a list replaces them. Blank entries are
+    # dropped, a repeat of another key is dropped, and only the first two count.
+    if extra_keys is None:
+        extra = old["extra_keys"] if old["provider"] == p else []
+    else:
+        extra = []
+        for x in extra_keys if isinstance(extra_keys, list) else []:
+            x = str(x or "").strip()[:400]
+            if x and x != k and x not in extra:
+                extra.append(x)
+        extra = extra[:MAX_EXTRA]
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
-        # the key is locked (studio/vault.py) and the file is readable only by whoever runs the server
-        vault.write_private(tmp, json.dumps({"provider": p, "models": ms, "base_url": address, "key": vault.seal(k)}))
+        # the keys are locked (studio/vault.py) and the file is readable only by whoever runs the server
+        vault.write_private(tmp, json.dumps({"provider": p, "models": ms, "base_url": address, "key": vault.seal(k),
+                                             "extra_keys": [vault.seal(x) for x in extra]}))
+        _turn["i"] = 0
         tmp.replace(f)
         _saved["at"] = None
     return public()
@@ -182,7 +225,7 @@ def remove_key() -> dict:
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "key": ""}), encoding="utf-8")
+        tmp.write_text(json.dumps({"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "key": "", "extra_keys": []}), encoding="utf-8")
         tmp.replace(f)
         _saved["at"] = None
         _checked.clear()
@@ -389,8 +432,10 @@ def asked_wait(r) -> float | None:
 
 
 def _fail(r, model):
-    text = r.text[:300].replace(key() or "\0", "<key>")
+    text = scrub(r.text[:300])
     limited = r.status_code in (429, 503)
+    if r.status_code == 429:
+        rotate()           # another key of ours may still have room: the next call uses it
     raise AIError(f"HTTP {r.status_code} {text}", wait=asked_wait(r) if limited else None,
                   daily=limited and bool(re.search(r"PerDay|per day|daily", r.text or "", re.I)))
 

@@ -1709,6 +1709,15 @@ a.cw-r:hover{background:#EDE3DB}a.cw-r:hover>svg{color:var(--text)}
 .ce2-chips button:hover{border-color:#B8A99E}.ce2-chips button.on{border-color:var(--brand);outline:2px solid var(--brand);outline-offset:-2px}
 .ce2-chips .cap-prev{height:auto;font-size:11px;color:#fff;background:none;padding:0;overflow:visible}
 .ce2-seg{flex:1}.ce2-seg button{flex:1;justify-content:center;font-size:12px;padding:5px 4px}
+.ce3-tt{font-weight:600;color:var(--dim);margin-left:6px}.ce3-tt i{font-style:normal}
+.fs{position:relative;height:64px;border-radius:10px;overflow:hidden;background:var(--panel2,#0003);touch-action:none;--s:0%;--e:100%}
+.fs-pic{position:absolute;inset:0;background:var(--fs) center/100% 100% no-repeat}
+.fs-dim{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.62)}.fs-dim.l{left:0;width:var(--s)}.fs-dim.r{right:0;left:var(--e)}
+.fs-h{position:absolute;top:0;bottom:0;width:14px;margin:0 -7px;border:0;padding:0;border-radius:6px;background:var(--brand);cursor:ew-resize;box-shadow:0 0 0 2px #0008}
+.fs-h::after{content:"";position:absolute;left:5px;right:5px;top:22px;bottom:22px;border-left:2px solid #fff9;border-right:2px solid #fff9}
+.fs-h.l{left:var(--s)}.fs-h.r{left:var(--e)}.fs-h:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.wm-prev{width:120px;height:80px;border-radius:10px;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;display:grid;place-items:center}
+.wm-prev img{max-width:100%;max-height:100%}
 .ce2-trim{display:flex;gap:5px;flex:1;align-items:center}
 .ce2-step{flex:1;display:flex;align-items:center;height:32px;border:1px solid var(--line-2);border-radius:7px;overflow:hidden}
 .ce2-step button{width:26px;height:100%;border:0;background:none;color:var(--dim);font:700 15px inherit;cursor:pointer;transition:background-color .15s ease,color .15s ease}.ce2-step button:hover{background:var(--brand-soft);color:var(--brand-deep)}
@@ -2287,6 +2296,7 @@ const I = {
  "cog": "<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z\"/>",
  "plus": "<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>",
  "rec": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm0-160a72,72,0,1,0,72,72A72.08,72.08,0,0,0,128,56Zm0,128a56,56,0,1,1,56-56A56.06,56.06,0,0,1,128,184Z\"/>",
+ "flag": "<path d=\"M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C106.84,170.9,81.86,158.6,56,174.65V224a8,8,0,0,1-16,0V56a8,8,0,0,1,3.7-6.74C71,31.4,96.48,43.94,123.57,57.27c26.1,12.84,51.12,25.17,76.86,9.16A8,8,0,0,1,232,56Z\"/>",
  "stop": "<path d=\"M200,40H56A16,16,0,0,0,40,56V200a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,160H56V56H200V200Z\"/>",
  "folder": "<path d=\"M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z\"/>",
  "down": "<path d=\"M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z\"/>",
@@ -4120,6 +4130,7 @@ function liveHtml(j) {
         <h3>${esc(j.title || j.source.name)}</h3><p class="sub">${esc(j.uploader)}${j.uploader ? " · " : ""}${esc(j.stage)}</p></div>
       <div class="lc-acts"><button class="btn primary" data-act="clipnow" data-j="${j.id}" data-s="30">${ic("scissors")}Clip last 30s</button>
         <button class="btn" data-act="clipnow" data-j="${j.id}" data-s="60">Last 60s</button>
+        <button class="btn" data-act="markmoment" data-j="${j.id}" title="Marks this moment: a clip is made from a little before it to a little after">${ic("flag")}Mark moment</button>
         <button class="btn danger" data-act="stoplive" data-j="${j.id}">${ic("stop")}Stop</button></div></div>
     <div class="stats"><div class="stat"><b data-l="el" data-lel="${esc(j.id)}">${fmt(L.elapsed)}</b><span>Recorded</span></div><div class="stat"><b data-l="buf"></b><span>Kept in buffer</span></div>
       <div class="stat">${everyPick(j.creator, L.every_min ?? 1)}<span>${L.every_min === 0 ? (L.auto?.warming ? "AI checks: learning the stream" : L.auto?.waiting ? "AI checks: jump spotted, checking soon" : `AI checks on jumps · ${L.auto?.spikes || 0} so far`) : "AI checks every"}</span></div>
@@ -5147,6 +5158,11 @@ function aiFormDraw() {
       <div class="f" id="ai_pick"></div>
       <button class="btn primary" data-act="aisave">Save</button>
     </div>
+    ${pv.needs_key ? `<details class="ai-more"${(k.extra_hints || []).length ? " open" : ""}><summary>More keys (optional, up to 2)</summary>
+      <p class="help">When one key hits its limit, the next one is used. Same service. Typing here replaces the extra keys already saved${(k.extra_hints || []).length ? ` (saved: ${k.extra_hints.map(h => "\u2022\u2022\u2022\u2022" + esc(h)).join(", ")})` : ""}.</p>
+      <div class="ai-row"><label class="f">Second key<input id="ai_key2" type="password" autocomplete="off" spellcheck="false" placeholder="Paste another key"></label>
+        <label class="f">Third key<input id="ai_key3" type="password" autocomplete="off" spellcheck="false" placeholder="Paste another key"></label>
+        ${(k.extra_hints || []).length ? `<button type="button" class="btn" data-act="aiextraclear">Remove extra keys</button>` : ""}</div></details>` : ""}
     <div id="ai_check" class="ai-check" aria-live="polite"></div></div>`;
   aiPickDraw();
 }
@@ -5490,7 +5506,33 @@ function drawTplTab(body) {
   if (S.tplEdit) return drawTplEditor(body);
   body.innerHTML = `<section class="set-sec tpl-sec"><div class="tpl-top"><span class="grow"></span><button class="btn sm ghost" data-act="tplvideo">${ic("film")}Preview video</button><button class="btn primary sm" data-act="tplnew">${ic("plus")}New style</button></div>
     ${S.tpl.own.length ? `<h3 class="tpl-h">Yours</h3><div class="tpl-grid">${S.tpl.own.map(tplCard).join("")}</div>` : ""}
-    <h3 class="tpl-h">Ready-made</h3><div class="tpl-grid">${S.tpl.builtin.map(tplCard).join("")}</div></section>`;
+    <h3 class="tpl-h">Ready-made</h3><div class="tpl-grid">${S.tpl.builtin.map(tplCard).join("")}</div></section>
+    <section class="set-sec"><div id="wmcard"></div></section>`;
+  drawWatermark();
+}
+// A watermark: one picture on every clip that has no campaign logo of its own.
+async function drawWatermark() {
+  const box = $("#wmcard"); if (!box) return;
+  let w; try { w = await api("/api/watermark"); } catch { return; }
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${l}</option>`).join("");
+  box.innerHTML = `<h3 class="tpl-h">Watermark</h3><p class="help">A small picture, such as your logo, on every clip. A campaign's own logo is used instead on that campaign's clips.</p>
+    <div class="ai-row" style="align-items:flex-end">
+      ${w.has ? `<div class="wm-prev"><img src="/api/watermark/file?t=${Date.now()}" alt="Your watermark"></div>` : ""}
+      <label class="btn">${ic("up")}${w.has ? "Change picture" : "Upload picture"}<input id="wm_file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+      ${w.has ? `<label class="f">Place<select data-wm="pos">${opt([["tl", "Top left"], ["tc", "Top centre"], ["tr", "Top right"], ["bl", "Bottom left"], ["bc", "Bottom centre"], ["br", "Bottom right"]], w.pos)}</select></label>
+      <label class="f">Size<select data-wm="size">${opt([["s", "Small"], ["m", "Medium"], ["l", "Large"]], w.size)}</select></label>
+      <label class="f">See-through<select data-wm="opacity">${opt([["100", "None"], ["70", "A little"], ["40", "A lot"]], String(w.opacity))}</select></label>
+      <button class="btn danger" data-act="wmremove">Remove</button>` : ""}</div>
+    <p class="help">Clips already made keep how they look until you make them again.</p>`;
+  $("#wm_file").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await fetch("/api/watermark", {method: "POST", body: fd}); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "That didn't work."); toast("Watermark saved.", "ok"); } catch (err) { toast(err.message, "bad"); }
+    drawWatermark();
+  };
+  $$("[data-wm]", box).forEach(sel => sel.onchange = async () => {
+    try { await send("/api/watermark", {[sel.dataset.wm]: sel.dataset.wm === "opacity" ? Number(sel.value) : sel.value}, "PUT"); toast("Saved.", "ok"); } catch (err) { toast(err.message, "bad"); }
+  });
 }
 // ---- the editor: one preview, two tabs. Nothing is saved until Save changes.
 // Presets: each sets every option of one part at once (the captions' place is kept). The options stay below them.
@@ -6046,6 +6088,7 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Title <small id="cdsaved"></small><button type="button" class="btn sm ghost ce3-ai" data-act="writetext">${ic("bolt")}Write again with AI</button></label><input data-tx="title" maxlength="100" value="${esc(c.title)}" placeholder="What the post is called"></div>
         <div class="ce3-f"><label>Caption</label><textarea data-tx="description" rows="3" maxlength="2000" placeholder="Write a caption">${esc(c.description)}</textarea></div>
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
+        ${["done", "error"].includes(c.status) ? `<div class="ce3-f" id="cdtrim" hidden></div>` : ""}
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
           <button class="btn sm primary" data-act="cdremake"${c.status === "error" ? "" : " hidden"}>${ic("scissors")}Make again</button></div>
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
@@ -6060,6 +6103,7 @@ function drawClipDlg(full) {
         <div class="ce-foot">${c.status === "done" ? `<a class="btn sm ghost" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}<span class="grow"></span>
           <button class="btn sm ghost" data-act="delclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("trash")}Delete</button></div>
       </div></div>`;
+    cdStripInit();
     cdCal(); schTp(); cdLabel(); vpWire();
   } else if (D.sig !== sig) { $("#stage").innerHTML = stage; vpWire(); }
   D.sig = sig;
@@ -6067,6 +6111,53 @@ function drawClipDlg(full) {
 }
 // The clip as it will look with the changes, drawn over its own cover frame: the video band where the layout puts it,
 // the big text, the captions in their style, and the campaign's logo. Same geometry the server draws with.
+// ---- the trim: the stretch of the video around the clip as a row of small pictures, with two handles to drag
+const STRIP_PAD = 20;
+async function cdStripInit() {
+  const box = $("#cdtrim"); if (!box) return;
+  const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); if (!c) return;
+  let r; try { r = await api(`/api/jobs/${D.jid}/clips/${D.cid}/trim`); } catch { return; }
+  if (!r.ok || r.hi - r.lo < 4) return;
+  const a = Math.max(r.lo, c.start - STRIP_PAD), b = Math.min(r.hi, c.end + STRIP_PAD);
+  D.strip = {a, b, lo: r.lo, hi: r.hi};
+  box.hidden = false;
+  box.innerHTML = `<label>Trim <span class="ce3-tt"><b data-trim="start"></b> to <b data-trim="end"></b> · <i id="cdlen"></i></span></label>
+    <div class="fs" id="fs" style="--fs:url(/api/jobs/${encodeURIComponent(D.jid)}/clips/${encodeURIComponent(D.cid)}/strip.jpg?a=${a}&b=${b})">
+      <div class="fs-pic"></div><div class="fs-dim l"></div><div class="fs-dim r"></div>
+      <button type="button" class="fs-h l" data-h="start" aria-label="Start of the clip" role="slider"></button>
+      <button type="button" class="fs-h r" data-h="end" aria-label="End of the clip" role="slider"></button></div>
+    <p class="help">Drag the handles, or use the arrow keys on one. Press Update video to make the new cut.</p>`;
+  const fs = $("#fs");
+  fs.addEventListener("pointerdown", ev => {
+    const h = ev.target.closest(".fs-h"); if (!h) return;
+    ev.preventDefault(); h.setPointerCapture(ev.pointerId);
+    const k = h.dataset.h, mv = e => {
+      const box = fs.getBoundingClientRect(), S0 = D.strip, t = S0.a + Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * (S0.b - S0.a);
+      cdStripSet(k, t);
+    };
+    h.addEventListener("pointermove", mv); h.addEventListener("pointerup", () => h.removeEventListener("pointermove", mv), {once: true});
+  });
+  fs.addEventListener("keydown", ev => {
+    const h = ev.target.closest(".fs-h"); if (!h || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    ev.preventDefault();
+    const c2 = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c2) return;
+    cdStripSet(h.dataset.h, Number(cdVal(c2, h.dataset.h)) + (ev.key === "ArrowRight" ? 1 : -1) * (ev.shiftKey ? 0.1 : 0.5));
+  });
+  cdSync();
+}
+function cdStripSet(k, t) {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), S0 = D.strip; if (!c || !S0) return;
+  t = Math.round(t * 10) / 10;
+  const s0 = Number(cdVal(c, "start")), e0 = Number(cdVal(c, "end")), MIN = 3;
+  t = k === "start" ? Math.max(S0.lo, Math.min(t, e0 - MIN)) : Math.min(S0.hi, Math.max(t, s0 + MIN));
+  cdEdit(k, t);
+}
+function cdStripSync() {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), S0 = D.strip, fs = $("#fs"); if (!c || !S0 || !fs) return;
+  const p = t => Math.max(0, Math.min(100, (t - S0.a) / (S0.b - S0.a) * 100)), s = p(cdVal(c, "start")), e = p(cdVal(c, "end"));
+  fs.style.setProperty("--s", s + "%"); fs.style.setProperty("--e", e + "%");
+  $$("#fs .fs-h").forEach(h => { const v = Number(cdVal(c, h.dataset.h)); h.setAttribute("aria-valuenow", v); h.setAttribute("aria-valuetext", fmt(v)); });
+}
 function cdVal(c, k) { return D.draft[k] ?? c[k]; }
 function cdPaint() {
   const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); if (!c || !$("#cdprev")) return;
@@ -6097,6 +6188,7 @@ function cdSync() {        // the controls and the draft bar follow the draft
   ["style", "layout"].forEach(f => $$(`#clipdlg [data-pick="${f}"] button`).forEach(b => { const on = b.dataset.v === cdVal(c, f); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }));
   ["start", "end"].forEach(k => { const el = $(`#clipdlg [data-trim="${k}"]`); if (el) el.textContent = fmt(cdVal(c, k)) + (String(cdVal(c, k)).includes(".") ? "." + String(cdVal(c, k)).split(".")[1].slice(0, 1) : ""); });
   const l = $("#cdlen"); if (l) l.textContent = fmt(Math.max(0, cdVal(c, "end") - cdVal(c, "start")));
+  cdStripSync();
   const changed = ["hook", "style", "layout", "start", "end"].some(k => k in D.draft && String(D.draft[k]) !== String(c[k]));
   const bar = $("#cddraft"); if (bar) bar.hidden = !changed;
   if (!changed && D.view === "preview") cdView("video");
@@ -6314,11 +6406,19 @@ document.addEventListener("click", async e => {
       S.aiF.main = d.v; S.aiF.gone = ""; if (S.aiF.backup === d.v) S.aiF.backup = "";
       return aiPickDraw();
     }
+    if (a === "wmremove") { try { await api("/api/watermark", {method: "DELETE"}); toast("Watermark removed.", "ok"); } catch (err) { toast(err.message, "bad"); } return drawWatermark(); }
+    if (a === "aiextraclear") {
+      b.disabled = true;
+      try { await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: "", extra_keys: []}, "PUT"); S.status = await api("/api/status"); await drawAiKey(); toast("Extra keys removed.", "ok"); }
+      catch (err) { toast(err.message, "bad"); } finally { b.disabled = false; }
+      return;
+    }
     if (a === "aitype") { S.aiF.typing = d.v === "1"; aiPickDraw(); if (S.aiF.typing) $("#ai_model_type")?.focus(); return; }
     if (a === "aisave" || a === "aitest") {
       b.disabled = true;
       try {
-        if (a === "aisave") await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: $("#ai_key").value}, "PUT");
+        if (a === "aisave") await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: $("#ai_key").value,
+          ...(["#ai_key2", "#ai_key3"].some(i => $(i)?.value.trim()) ? {extra_keys: ["#ai_key2", "#ai_key3"].map(i => $(i).value.trim())} : {})}, "PUT");
         let ok = null, why = "";
         try { ok = await send("/api/ai/test"); } catch (err) { why = err.message; }
         S.status = await api("/api/status"); drawShell(); await drawAiKey(); loadUsage();
@@ -6602,6 +6702,7 @@ document.addEventListener("click", async e => {
       send(`/api/live/${d.j}/stop`, {auto: r.pick || ""}).catch(e => toast(e.message, "bad")).finally(tick); return;
     }
     if (a === "clipnow") { await send(`/api/live/${d.j}/clip`, {seconds:Number(d.s)}); return toast(`Clipping the last ${d.s} seconds…`, "ok"); }
+    if (a === "markmoment") { await send(`/api/live/${d.j}/mark`, {}); return toast("Marked. The clip is made once the next 10 seconds are recorded.", "ok"); }
     if (a === "resendverify") {
       b.disabled = true;
       try { const r = await send("/api/auth/resend-verification"); if (r.verified) { S.status = await api("/api/status"); drawShell(); return toast("Your email is already confirmed.", "ok"); }

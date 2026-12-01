@@ -141,6 +141,8 @@ class Gate:
             piece = method == "PUT" and path.startswith("/api/upload/")
             cap = ((min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) if piece else config.MAX_UPLOAD_MB) + 8) * 1024 * 1024 \
                 if path == "/api/upload" or piece else 256 * 1024
+            if method == "POST" and path == "/api/watermark":
+                cap = 6 * 1024 * 1024
             if method == "POST" and path.endswith("/logo") and path.startswith(("/api/my-campaigns/", "/api/creators/")):
                 cap = 26 * 1024 * 1024          # a campaign's logo: a picture, a GIF or a short video (MAX_LOGO_MB)
             try:
@@ -1285,6 +1287,56 @@ def _clip_or_404(jid: str, cid: str):
     return job, clip
 
 
+# ---------------------------------------------------------------- the filmstrip behind the trim handles
+STRIP_FRAMES = 12
+
+
+def _strip_source(job, clip):
+    """(file, its start on the video's clock, its end): where pictures for this clip can be taken from."""
+    if clip.get("src") and Path(clip["src"]).is_file():
+        lo = float(clip.get("src_offset") or 0.0)
+        return Path(clip["src"]), lo, float(clip.get("src_end") or job.get("duration") or clip["end"])
+    sp = job.get("source_path")
+    if sp and Path(sp).is_file():
+        return Path(sp), 0.0, float(job.get("duration") or clip["end"])
+    return None, 0.0, 0.0
+
+
+@app.get("/api/jobs/{jid}/clips/{cid}/trim")
+def clip_trim_range(jid: str, cid: str):
+    """How far this clip can be moved: the stretch of the video that is still kept."""
+    job, clip = _clip_or_404(jid, cid)
+    f, lo, hi = _strip_source(job, clip)
+    return {"ok": bool(f), "lo": round(lo, 2), "hi": round(hi, 2)}
+
+
+@app.get("/api/jobs/{jid}/clips/{cid}/strip.jpg")
+def clip_strip(jid: str, cid: str, a: float = 0.0, b: float = 0.0):
+    """One picture of small frames side by side, from second `a` to `b` of the video."""
+    job, clip = _clip_or_404(jid, cid)
+    f, lo, hi = _strip_source(job, clip)
+    if not f:
+        raise HTTPException(404, "The original video is no longer kept.")
+    a, b = max(lo, a), min(hi, b)
+    if b - a < 1 or b - a > 300:
+        raise HTTPException(400, "Choose a stretch between 1 and 300 seconds.")
+    out = Path(job["dir"]) / "clips" / f"strip-{cid}-{int(a * 10)}-{int(b * 10)}.jpg"
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".part.jpg")
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{a - lo:.2f}", "-t", f"{b - a:.2f}", "-i", str(f), "-an",
+               "-vf", f"fps={STRIP_FRAMES / (b - a):.5f},scale=-2:120,tile={STRIP_FRAMES}x1", "-frames:v", "1", "-q:v", "6", str(tmp)]
+        try:
+            media.run(cmd, timeout=90)
+        except Exception:  # noqa: BLE001
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(500, "The pictures could not be made.")
+        if not tmp.is_file():
+            raise HTTPException(500, "The pictures could not be made.")
+        tmp.replace(out)
+    return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
+
+
 @app.put("/api/jobs/{jid}/clips/{cid}/text")
 def clip_text(jid: str, cid: str, body: dict = Body(...)):
     """Save a clip's title, description and hashtags. The video is not made again."""
@@ -2084,6 +2136,78 @@ def campaign_logo_file(cid: str, key: str):
     return FileResponse(f, media_type=kinds.get(f.suffix.lower(), "application/octet-stream"), headers={"Cache-Control": "private, no-cache"})
 
 
+# ---------------------------------------------------------------- the watermark
+def _wm_public() -> dict:
+    w = creators.watermark()
+    return {"has": bool(w), "pos": w.get("pos", "br"), "size": w.get("size", "s"), "opacity": w.get("opacity", 70)}
+
+
+@app.get("/api/watermark")
+def watermark_get():
+    return _wm_public()
+
+
+@app.post("/api/watermark")
+async def watermark_upload(file: UploadFile = File(...)):
+    """One picture, put on every clip that has no campaign logo of its own."""
+    _throttle("logo:" + ctx.uid(), 20, 600)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in creators.WM_TYPES:
+        raise HTTPException(400, "Upload a PNG, JPG or WebP picture. A PNG with a see-through background looks best.")
+    d = config.user_dir(ctx.uid()) / "watermark"
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / ("upload.part" + ext)
+    size = 0
+    try:
+        with tmp.open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > 5 * 1024 * 1024:
+                    raise HTTPException(413, "That picture is too big. The limit is 5 MB.")
+                f.write(chunk)
+
+        def picture(path):
+            out = media.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                             "-of", "json", str(path)])
+            st = (json.loads(out).get("streams") or [{}])[0]
+            return int(st.get("width") or 0) and int(st.get("height") or 0)
+        try:
+            ok = await run_in_threadpool(picture, tmp)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if not ok:
+            raise HTTPException(400, "That file couldn't be read as a picture.")
+        tmp.replace(d / f"watermark{ext}")
+    finally:
+        tmp.unlink(missing_ok=True)
+    creators.set_watermark(f"watermark{ext}")
+    return _wm_public()
+
+
+@app.put("/api/watermark")
+def watermark_set(body: dict = Body(...)):
+    try:
+        creators.set_watermark(None, body.get("pos"), body.get("size"), body.get("opacity"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return _wm_public()
+
+
+@app.delete("/api/watermark")
+def watermark_remove():
+    creators.set_watermark("")
+    return _wm_public()
+
+
+@app.get("/api/watermark/file")
+def watermark_image():
+    f = creators.watermark_file()
+    if not f:
+        raise HTTPException(404)
+    kinds = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+    return FileResponse(f, media_type=kinds.get(f.suffix.lower(), "application/octet-stream"), headers={"Cache-Control": "private, no-cache"})
+
+
 @app.get("/api/creators")
 def list_creators():
     return _creator_rows()
@@ -2179,6 +2303,21 @@ def clip_now(jid: str, body: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/live/{jid}/mark")
+def mark_moment(jid: str, body: dict = Body(default={})):
+    s = live.mine(jid)
+    if not s or s.ended:
+        raise HTTPException(404, "This recording has already ended")
+    _throttle("clipnow:" + ctx.uid(), 6, 60, "Give it a moment: your last clips are still being made.")
+    if len(s.manual) >= 3:
+        raise HTTPException(429, "Give it a moment: your last clips are still being made.")
+    try:
+        at = s.mark(max(5, min(120, float(body.get("before", 25)))), max(0, min(60, float(body.get("after", 10)))))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "at": at}
+
+
 # ================================================================ AI usage
 @app.get("/api/usage")
 def ai_usage():
@@ -2188,7 +2327,7 @@ def ai_usage():
 # ---------------------------------------------------------------- the AI key and model, set from the dashboard
 # Only the owner (or an admin, when accounts are on) reaches these. The key is never sent back to the page.
 def _ai_error(e) -> str:
-    return safe.friendly(e, 300).replace(ai.key() or "\0", "<key>")
+    return ai.scrub(safe.friendly(e, 300))
 
 
 @app.get("/api/ai")
@@ -2203,7 +2342,8 @@ def ai_put(request: Request, body: dict = Body(...)):
     k = body.get("key")
     try:
         out = ai.save(body.get("provider"), body.get("models"), body.get("base_url") or "",
-                      None if k is None or (isinstance(k, str) and not k.strip() and not body.get("remove_key")) else str(k))
+                      None if k is None or (isinstance(k, str) and not k.strip() and not body.get("remove_key")) else str(k),
+                      body.get("extra_keys"))
     except (ValueError, TypeError) as e:
         raise HTTPException(400, str(e))
     usage.forget_all()

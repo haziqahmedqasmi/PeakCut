@@ -665,7 +665,8 @@ def _logo(logo, n):
     if logo.get("pos") == "full":
         return args + ["-i", str(path)], f"[{n}:v]scale={W}:{H},format=rgba[lg]", "0:0"
     bw, bh = LOGO_BOX.get(logo.get("size"), LOGO_BOX["m"])
-    return (args + ["-i", str(path)], f"[{n}:v]scale=w={bw}:h={bh}:force_original_aspect_ratio=decrease,format=rgba[lg]",
+    fade = f",colorchannelmixer=aa={int(logo['opacity']) / 100:.2f}" if logo.get("opacity") and int(logo["opacity"]) < 100 else ""
+    return (args + ["-i", str(path)], f"[{n}:v]scale=w={bw}:h={bh}:force_original_aspect_ratio=decrease,format=rgba{fade}[lg]",
             LOGO_AT.get(logo.get("pos"), LOGO_AT["tl"]))
 
 

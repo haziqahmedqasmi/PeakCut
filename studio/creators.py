@@ -605,13 +605,70 @@ def logo_path(c: dict, key):
     return f if f.is_file() else None
 
 
+# ---------------------------------------------------------------- the watermark: one picture on every clip
+WM_TYPES = (".png", ".jpg", ".jpeg", ".webp")
+WM_POS = ("tl", "tc", "tr", "bl", "bc", "br")
+WM_SIZE = ("s", "m", "l")
+
+
+def _wm_dir() -> Path:
+    return config.user_dir(ctx.uid()) / "watermark"
+
+
+def watermark() -> dict:
+    """The account's watermark: {"file", "pos", "size", "opacity"}, or {} when there is none."""
+    try:
+        d = json.loads((_wm_dir() / "watermark.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    f = d.get("file") if isinstance(d, dict) else ""
+    if not isinstance(f, str) or not re.fullmatch(r"watermark\.\w{3,4}", f) or not (_wm_dir() / f).is_file():
+        return {}
+    return {"file": f, "pos": d.get("pos") if d.get("pos") in WM_POS else "br",
+            "size": d.get("size") if d.get("size") in WM_SIZE else "s",
+            "opacity": max(20, min(100, int(d.get("opacity") or 70)))}
+
+
+def watermark_file() -> Path | None:
+    w = watermark()
+    return _wm_dir() / w["file"] if w else None
+
+
+def set_watermark(filename: str | None = None, pos=None, size=None, opacity=None) -> dict:
+    """Save the watermark's picture (a file already in its folder) and/or how it sits. `filename` "" removes it."""
+    d = _wm_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    cur = watermark()
+    if filename == "":
+        for x in d.glob("watermark.*"):
+            x.unlink(missing_ok=True)
+        return {}
+    file = filename or cur.get("file")
+    if not file:
+        raise ValueError("Upload a picture first.")
+    new = {"file": file, "pos": pos if pos in WM_POS else cur.get("pos", "br"),
+           "size": size if size in WM_SIZE else cur.get("size", "s"),
+           "opacity": int(opacity) if isinstance(opacity, (int, float)) and 20 <= opacity <= 100 else cur.get("opacity", 70)}
+    for x in d.glob("watermark.*"):
+        if x.name not in (file, "watermark.json"):
+            x.unlink(missing_ok=True)
+    tmp = d / "watermark.json.tmp"
+    tmp.write_text(json.dumps(new), encoding="utf-8")
+    tmp.replace(d / "watermark.json")
+    return watermark()
+
+
 def clip_extras(c: dict, key="") -> dict:
-    """What a clip's campaign puts on the video, for the renderer: its logo and its small text."""
+    """What a clip's campaign puts on the video, for the renderer: its logo and its small text. With no campaign
+    logo, the account's watermark (if it has one) takes that place."""
     e = campaign(c, key)
     out = {}
     f = logo_path(c, key)
     if f:
         out["logo"] = {"path": str(f), "pos": e["logo_pos"], "size": e["logo_size"]}
+    elif watermark_file():
+        w = watermark()
+        out["logo"] = {"path": str(watermark_file()), "pos": w["pos"], "size": w["size"], "opacity": w["opacity"]}
     if e and e["overlay_text"]:
         out["note"] = e["overlay_text"]
     return out

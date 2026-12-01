@@ -706,3 +706,46 @@ def clean(box):
         return None
     w, h = max(0.03, min(w, 1 - x)), max(0.03, min(h, 1 - y))
     return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+
+
+# ---------------------------------------------------------------- is anybody in the webcam right now?
+EMPTY_W = 320          # the webcam is looked at this wide
+EMPTY_LOOKS = 6        # frames spread over the clip
+
+
+def occupied(path: str | Path, box, looks: int = EMPTY_LOOKS) -> bool:
+    """False only when the webcam box of THIS clip shows no face in any of a few frames: the streamer stepped away
+    and the camera shows an empty chair. Everything uncertain (no OpenCV, no face model, an unreadable file) says
+    True, so the camera is kept unless it is clearly empty."""
+    cv2 = _cv2()
+    if cv2 is None or not box or len(box) != 4 or not Path(path).is_file():
+        return True
+    x, y, w, h = (int(v) for v in box)
+    if w < 16 or h < 16:
+        return True
+    dur = _duration(path)
+    height = max(2, int(EMPTY_W * h / w) // 2 * 2)
+    seen = 0
+    use_yunet = YUNET.is_file() and hasattr(cv2, "FaceDetectorYN")
+    finder = None if use_yunet else cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    det = cv2.FaceDetectorYN.create(str(YUNET), "", (EMPTY_W, height), 0.6, 0.3, 50) if use_yunet else None
+    for i in range(looks):
+        t = dur * (i + 1) / (looks + 1) if dur > 1 else 0.0
+        try:
+            raw = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
+                                  "-vf", f"crop={w}:{h}:{x}:{y},scale={EMPTY_W}:{height}", "-f", "rawvideo",
+                                  "-pix_fmt", "gray", "pipe:1"],
+                                 capture_output=True, timeout=30, creationflags=_no_window()).stdout
+        except (subprocess.SubprocessError, OSError):
+            return True
+        if len(raw) != EMPTY_W * height:
+            continue
+        seen += 1
+        g = np.frombuffer(raw, np.uint8).reshape(height, EMPTY_W)
+        if det is not None:
+            _, fs = det.detect(cv2.cvtColor(g, cv2.COLOR_GRAY2BGR))
+            if fs is not None and len(fs):
+                return True
+        elif len(finder.detectMultiScale(g, 1.1, 4, minSize=(30, 30))):
+            return True
+    return seen == 0          # nothing could be read: do not take the camera away on a guess
