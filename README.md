@@ -191,6 +191,14 @@ has, opens it in one click, and lets you move it to another drive: choose the ne
 everything there the next time it starts. If the drive is nearly full, PeakCut says so and stops taking new videos
 until there is room. (`PEAKCUT_DATA` in `.env` still works and takes priority.)
 
+### Reaching it from your phone or another computer
+
+On Windows, double-click `run-server-windows.bat` instead of `run-windows.bat`. It does the same setup, listens on
+`0.0.0.0` (all network addresses of the computer) and prints the address to open from another device on the same
+network, such as `http://192.168.1.20:8765`. Allow Python through Windows Firewall on private networks when it asks.
+Sign-in is off by default, so anyone on that network could use PeakCut and your AI key: set `PEAKCUT_ACCOUNTS=1` in
+`.env` on a network you do not trust. Elsewhere, set `PEAKCUT_HOST=0.0.0.0` yourself.
+
 ## Updating
 
 With a git install, press **Update now** on the notice in the dashboard, or switch on **Settings, Updates, Update
