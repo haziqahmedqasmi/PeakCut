@@ -15,3 +15,5 @@ yt-dlp[default]==2026.11.23; python_version >= "3.11"
 pillow==11.3.0
 opencv-python-headless==4.12.0.88   # finding a streamer's facecam (YuNet); PeakCut works without it
 cryptography==50.0.1
+# the JavaScript runtime YouTube downloads need (yt-dlp's default one): without it they are very slow
+deno==2.9.8

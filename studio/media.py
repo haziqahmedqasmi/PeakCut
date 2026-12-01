@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import subprocess
+import sysconfig
 import time
 from pathlib import Path
 
@@ -143,7 +144,13 @@ def js_runtimes() -> dict:
     """The JavaScript programs on this computer that yt-dlp can use. YouTube hides its video addresses behind a small
     puzzle written in JavaScript; without one of these, YouTube still answers but slows each download to a crawl (and
     may leave out the sharpest formats). yt-dlp only looks for Deno by default, so every one found is switched on."""
-    return {name: {} for name in JS_RUNTIMES if shutil.which(name)}
+    return {name: {} for name in JS_RUNTIMES if _find_runtime(name)}
+
+
+def _find_runtime(name: str):
+    """Where a runtime is: on the PATH, or in this Python's own scripts folder (where `pip install deno` puts it, so
+    it is found even when the virtual environment was not activated)."""
+    return shutil.which(name) or shutil.which(name, path=sysconfig.get_path("scripts"))
 
 
 JS_HELP = ("YouTube downloads will be very slow or fail: this computer has no JavaScript runtime for them. Install one, then "
