@@ -76,7 +76,7 @@ t0 = time.time()
 jobs._wait_for_clips(job, futures, began, 2)
 took = time.time() - t0
 check("the video stops waiting for a clip that hangs", took < 10)
-check("the hung clip is marked as failed, with what to do", (clips[1]["status"], "re-make" in clips[1].get("error", "")), ("error", True))
+check("the hung clip is marked as failed, with what to do", (clips[1]["status"], "Make again" in clips[1].get("error", "")), ("error", True))
 check("every other clip is finished", [c["status"] for c in clips if c["id"] != "clip02"], ["done", "done", "done"])
 release.set(); pool.shutdown(wait=True)
 
