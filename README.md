@@ -13,6 +13,10 @@ creator's live stream and clip the highlights while the stream is still running.
   renders each one with captions in one of three styles.
 - **Live clipping.** Records a stream into a rolling buffer and clips as it happens, using loudness, chat activity
   and the transcript.
+- **Hand-made live clips.** On a live recording, **Clip last 30s / 60s** and **Mark moment** (a clip from 25 seconds
+  before the press to 10 after) start at once, without waiting for the AI.
+- **Editing a finished clip.** Change the big text, captions, style and trim (a filmstrip with two handles), and add
+  music and pictures (see [Editing a clip](#editing-a-clip)).
 - **Workspaces per creator.** Channels, clip settings, posting rules and an activity log for each creator you clip.
 - **Posting.** Connect YouTube, Instagram and TikTok in one click, then queue or auto-post finished clips, with
   spacing and daily caps (see [DEPLOY.md](DEPLOY.md#connecting-youtube-instagram-and-tiktok) for the one-time setup).
@@ -103,6 +107,13 @@ PEAKCUT_AI_KEY=your-key-here
   tokens each video took.
 - Speech to text does not use the AI service. It runs on your own machine, so audio never leaves it.
 
+### More than one key
+
+On the **AI** page, under **More keys**, you can add up to two extra keys for the same service. When the service
+says a key has hit its limit (HTTP 429), the next call uses the next key. Keys are stored locked in `data/ai.json`
+(see [Security](#security)) and are never shown again, only their last four characters. Typing new extra keys
+replaces the saved ones. This is a dashboard setting only: `.env` holds one key.
+
 ### Videos in Arabic
 
 PeakCut hears English by default. To clip videos in Arabic, add the Arabic speech model once in
@@ -110,6 +121,23 @@ PeakCut hears English by default. To clip videos in Arabic, add the Arabic speec
 offers to download it. Set a creator's language on their Setup page so their live recordings use it too.
 It understands Modern Standard Arabic and everyday dialects, and the AI turns English words said in between
 back into English. Captions on the clips are in English.
+
+## Editing a clip
+
+Open a finished clip to change it. Nothing is re-made until you press **Update video**.
+
+- **Trim.** Drag the two handles on the filmstrip, or focus one and use the arrow keys (0.5 s a step, 0.1 s with
+  Shift). A clip can be 3 to 180 seconds long, and can only move inside the part of the video still kept.
+- **Studio.** Add a **music** track (MP3, M4A, WAV, OGG, AAC or FLAC, up to 25 MB) with a volume, and up to 6
+  **pictures** (PNG, JPG, WebP or GIF, up to 8 MB), each with a start and end second, a place and a size. The music
+  loops, fades out at the end and sits under the clip's own sound, which is loudness-matched first. Files are kept
+  per account in `data/users/<id>/studio/` (30 of each kind) and can be reused on other clips. The live preview shows
+  the pictures but not the music.
+- **Watermark.** On the **Styles** page, upload one picture that goes on every clip, with a place, a size and how
+  see-through it is. A campaign's own logo is used instead on that campaign's clips. Clips already made keep their
+  look until they are made again.
+- **Webcam.** With the gameplay layout, a clip whose webcam shows nobody is drawn without the webcam. If PeakCut
+  cannot tell, it keeps the webcam.
 
 ## Settings
 
