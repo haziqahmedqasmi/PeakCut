@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, logs, media, quality, render, roman, safe, templates, transcribe, usage
+from . import addons, ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, logs, media, quality, render, roman, safe, templates, transcribe, usage
 
 log = logs.get("jobs")
 _step: dict = {}          # (video, clip) -> what that clip is doing right now, for the log when one is stopped
@@ -561,6 +561,10 @@ def request_render(jid, cid, changes: dict):
         new["template"] = ""
     if "hashtags" in changes:
         new["hashtags"] = _tags(changes["hashtags"])
+    if "music" in changes:                           # the Studio part: a track and pictures on the clip
+        new["music"] = addons.clean_music(changes["music"])
+    if "pictures" in changes:
+        new["pictures"] = addons.clean_pictures(changes["pictures"])
     if new.get("style") not in render.STYLES:
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.LAYOUTS:
@@ -848,6 +852,12 @@ def render_one(job, clip, words):
             box = clip["look"].get("cam_src") or _cam_box(job, who, src)          # drawn on the style, else found
             if box:
                 extras = {**(extras or {}), "cam": box}
+        try:
+            parts = addons.render_parts(clip)
+        except ctx.NoUser:
+            parts = {}
+        if parts:
+            extras = {**(extras or {}), **parts}
         need, got_h = int((job.get("options") or {}).get("quality") or 1080), int(job.get("height") or 0)
         clip["soft"] = bool(got_h and need > 1080 and got_h < need / 2)     # e.g. a 720p video with a zoomed-in cam
         out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"], extras=extras)

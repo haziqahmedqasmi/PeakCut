@@ -653,6 +653,8 @@ def cam_filter(cam, layout, fg_h, crop="", frame=None):
 
 LOGO_BOX = {"s": (220, 70), "m": (320, 100), "l": (420, 130)}          # the most room a logo gets, by size
 LOGO_AT = {"tl": "44:56", "tc": "(W-w)/2:56", "tr": "W-w-44:56", "bl": "44:H-h-300", "bc": "(W-w)/2:H-h-300", "br": "W-w-44:H-h-300"}
+PIC_AT = {"tl": "40:60", "tc": "(W-w)/2:60", "tr": "W-w-40:60", "mc": "(W-w)/2:(H-h)/2",
+          "bl": "40:H-h-320", "bc": "(W-w)/2:H-h-320", "br": "W-w-40:H-h-320"}
 LOGO_STILL, LOGO_MOVING = (".png", ".jpg", ".jpeg", ".webp"), (".gif", ".mp4", ".mov", ".webm")
 
 
@@ -797,9 +799,31 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             fc += (f";[{n}:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1[e{i}];"
                    f"[{last}][e{i}]overlay={e['x']}:{e['y']}:shortest=1[ve{i}]")
             last, n = f"ve{i}", n + 1
+    for i, p in enumerate(extras.get("pictures") or []):      # Studio pictures, each on its own stretch of the clip
+        if not Path(p.get("path", "")).is_file():
+            continue
+        more += (["-ignore_loop", "0"] if p["path"].lower().endswith(".gif") else ["-loop", "1"]) + ["-i", p["path"]]
+        w = max(60, int(W * p["size"] / 100) // 2 * 2)
+        at = PIC_AT[p["pos"]]
+        fc += (f";[{n}:v]scale={w}:-2,format=rgba[sp{i}];[{last}][sp{i}]overlay={at}:shortest=1:"
+               f"enable='between(t,{p['start']:.2f},{p['end']:.2f})'[vp{i}]")
+        last, n = f"vp{i}", n + 1
+    music = extras.get("music")
+    music = music if music and Path(music.get("path", "")).is_file() else None
+    if music:
+        more += ["-stream_loop", "-1", "-i", music["path"]]
+        fc += (f";[0:a:0]loudnorm=I=-14:TP=-1.5:LRA=11[va];[{n}:a]volume={music['volume'] / 100:.2f},"
+               f"afade=t=out:st={max(0.0, end - start - 1.5):.2f}:d=1.5[ma];"
+               f"[va][ma]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]")
+        audio = ["-map", "[aout]"]
+        n += 1
+    else:
+        audio = ["-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
     base = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src), *more,
-            "-filter_complex", fc, "-map", f"[{last}]", "-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-filter_complex", fc, "-map", f"[{last}]", *audio,
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+    if music or extras.get("pictures"):       # looping inputs never end by themselves: the clip's length does
+        base += ["-t", f"{end - start:.2f}"]
     for k, v in (meta or {}).items():
         if v:
             base += ["-metadata", f"{k}={v}"]

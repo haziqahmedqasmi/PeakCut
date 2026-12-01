@@ -1716,6 +1716,9 @@ a.cw-r:hover{background:#EDE3DB}a.cw-r:hover>svg{color:var(--text)}
 .fs-h{position:absolute;top:0;bottom:0;width:14px;margin:0 -7px;border:0;padding:0;border-radius:6px;background:var(--brand);cursor:ew-resize;box-shadow:0 0 0 2px #0008}
 .fs-h::after{content:"";position:absolute;left:5px;right:5px;top:22px;bottom:22px;border-left:2px solid #fff9;border-right:2px solid #fff9}
 .fs-h.l{left:var(--s)}.fs-h.r{left:var(--e)}.fs-h:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.st-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.st-row label{display:flex;gap:4px;align-items:center;font-size:12px}
+.st-row input[type=number]{width:64px}.st-th{width:34px;height:34px;object-fit:contain;border-radius:6px;background:#8883}
+.st-tl{position:relative;height:28px;border-radius:8px;background:#8881;margin:6px 0;overflow:hidden}.st-tl i{position:absolute;height:6px;border-radius:3px;background:var(--brand);margin-top:3px}
 .wm-prev{width:120px;height:80px;border-radius:10px;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;display:grid;place-items:center}
 .wm-prev img{max-width:100%;max-height:100%}
 .ce2-trim{display:flex;gap:5px;flex:1;align-items:center}
@@ -6088,7 +6091,7 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Title <small id="cdsaved"></small><button type="button" class="btn sm ghost ce3-ai" data-act="writetext">${ic("bolt")}Write again with AI</button></label><input data-tx="title" maxlength="100" value="${esc(c.title)}" placeholder="What the post is called"></div>
         <div class="ce3-f"><label>Caption</label><textarea data-tx="description" rows="3" maxlength="2000" placeholder="Write a caption">${esc(c.description)}</textarea></div>
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
-        ${["done", "error"].includes(c.status) ? `<div class="ce3-f" id="cdtrim" hidden></div>` : ""}
+        ${["done", "error"].includes(c.status) ? `<div class="ce3-f" id="cdtrim" hidden></div><div class="ce3-f" id="cdstudio"></div>` : ""}
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
           <button class="btn sm primary" data-act="cdremake"${c.status === "error" ? "" : " hidden"}>${ic("scissors")}Make again</button></div>
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
@@ -6103,7 +6106,7 @@ function drawClipDlg(full) {
         <div class="ce-foot">${c.status === "done" ? `<a class="btn sm ghost" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}<span class="grow"></span>
           <button class="btn sm ghost" data-act="delclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("trash")}Delete</button></div>
       </div></div>`;
-    cdStripInit();
+    cdStripInit(); cdStudioInit();
     cdCal(); schTp(); cdLabel(); vpWire();
   } else if (D.sig !== sig) { $("#stage").innerHTML = stage; vpWire(); }
   D.sig = sig;
@@ -6111,6 +6114,72 @@ function drawClipDlg(full) {
 }
 // The clip as it will look with the changes, drawn over its own cover frame: the video band where the layout puts it,
 // the big text, the captions in their style, and the campaign's logo. Same geometry the server draws with.
+// ---- Studio: a music track and pictures on the clip. Kept in the draft until Update video.
+async function cdStudioInit() {
+  const box = $("#cdstudio"); if (!box) return;
+  try { D.studio = await api("/api/studio"); } catch { D.studio = {music: [], pictures: []}; }
+  if (!box.dataset.wired) {
+    box.dataset.wired = "1";
+    box.addEventListener("change", cdStudioChange); box.addEventListener("click", cdStudioClick);
+  }
+  cdStudioDraw();
+}
+const STUDIO_POS = [["tl", "Top left"], ["tc", "Top centre"], ["tr", "Top right"], ["mc", "Middle"], ["bl", "Bottom left"], ["bc", "Bottom centre"], ["br", "Bottom right"]];
+function cdStudioDraw() {
+  const box = $("#cdstudio"), c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!box || !c || !D.studio) return;
+  const m = cdVal(c, "music"), pics = cdVal(c, "pictures") || [], len = Math.max(1, cdVal(c, "end") - cdVal(c, "start"));
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v) ? " selected" : ""}>${esc(l)}</option>`).join("");
+  box.innerHTML = `<label>Studio <span class="ce3-tt">music and pictures</span></label>
+    <div class="st-row"><select data-st="music" aria-label="Music"><option value="">No music</option>${opt(D.studio.music.map((x, i) => [x.file, "Track " + (D.studio.music.length - i) + " (" + x.mb + " MB)"]), m?.file)}</select>
+      ${m ? `<select data-st="volume" aria-label="Music volume">${opt([[10, "Quiet"], [25, "Low"], [50, "Medium"], [80, "Loud"]], [10, 25, 50, 80].reduce((a, b) => Math.abs(b - m.volume) < Math.abs(a - m.volume) ? b : a))}</select>` : ""}
+      <label class="btn sm">${ic("up")}Add music<input type="file" data-up="music" accept="audio/*" hidden></label>
+      ${m ? `<audio controls preload="none" src="/api/studio/music/${encodeURIComponent(m.file)}" style="height:30px;max-width:180px"></audio>` : ""}</div>
+    ${pics.length ? `<div class="st-tl" aria-hidden="true">${pics.map((p, i) => `<i style="left:${Math.min(100, p.start / len * 100)}%;width:${Math.max(1.5, (Math.min(p.end, len) - p.start) / len * 100)}%;top:${i * 8}px"></i>`).join("")}</div>` : ""}
+    ${pics.map((p, i) => `<div class="st-row" data-i="${i}"><img class="st-th" src="/api/studio/pictures/${encodeURIComponent(p.file)}" alt="">
+      <label>From<input type="number" min="0" max="${Math.floor(len)}" step="0.5" data-st="pstart" value="${p.start}"></label>
+      <label>To<input type="number" min="0" max="${Math.ceil(len)}" step="0.5" data-st="pend" value="${p.end}"></label>
+      <select data-st="ppos" aria-label="Place">${opt(STUDIO_POS, p.pos)}</select>
+      <select data-st="psize" aria-label="Size">${opt([[15, "Small"], [30, "Medium"], [50, "Large"], [100, "Full width"]], [15, 30, 50, 100].reduce((a, b) => Math.abs(b - p.size) < Math.abs(a - p.size) ? b : a))}</select>
+      <button type="button" class="btn sm ghost" data-stx="premove" aria-label="Remove picture">${ic("x")}</button></div>`).join("")}
+    <div class="st-row"><select data-st="padd" aria-label="Add a picture"${pics.length >= 6 ? " disabled" : ""}><option value="">Add a picture…</option>${opt(D.studio.pictures.map((x, i) => [x.file, "Picture " + (D.studio.pictures.length - i)]), "")}</select>
+      <label class="btn sm">${ic("up")}Upload picture<input type="file" data-up="pictures" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
+    <p class="help">Times are seconds from the start of the clip. Press Update video to make the new version.</p>`;
+}
+function cdStudioSet(k, v) {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
+  if (JSON.stringify(v) === JSON.stringify(c[k] ?? (k === "music" ? null : []))) delete D.draft[k]; else D.draft[k] = v;
+  cdSync(); cdStudioDraw();
+}
+async function cdStudioChange(e) {
+  const t = e.target, c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
+  if (t.dataset.up) {
+    const f = t.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await api(`/api/studio/${t.dataset.up}`, {method: "POST", body: fd}); D.studio = {music: r.music, pictures: r.pictures};
+      if (t.dataset.up === "music") cdStudioSet("music", {file: r.file, volume: cdVal(c, "music")?.volume ?? 25});
+      else cdStudioSet("pictures", [...(cdVal(c, "pictures") || []), {file: r.file, start: 0, end: Math.min(5, cdVal(c, "end") - cdVal(c, "start")), pos: "tr", size: 30}]); }
+    catch (err) { toast(err.message, "bad"); }
+    return;
+  }
+  const k = t.dataset.st; if (!k) return;
+  const pics = (cdVal(c, "pictures") || []).map(p => ({...p})), i = Number(t.closest("[data-i]")?.dataset.i);
+  if (k === "music") return cdStudioSet("music", t.value ? {file: t.value, volume: cdVal(c, "music")?.volume ?? 25} : null);
+  if (k === "volume") return cdStudioSet("music", {...cdVal(c, "music"), volume: Number(t.value)});
+  if (k === "padd") { if (!t.value) return; pics.push({file: t.value, start: 0, end: Math.min(5, cdVal(c, "end") - cdVal(c, "start")), pos: "tr", size: 30}); return cdStudioSet("pictures", pics); }
+  if (!pics[i]) return;
+  if (k === "pstart") pics[i].start = Math.max(0, Number(t.value) || 0);
+  if (k === "pend") pics[i].end = Math.max(pics[i].start + 0.5, Number(t.value) || 0);
+  if (k === "ppos") pics[i].pos = t.value;
+  if (k === "psize") pics[i].size = Number(t.value);
+  if (pics[i].end <= pics[i].start) pics[i].end = pics[i].start + 1;
+  cdStudioSet("pictures", pics);
+}
+function cdStudioClick(e) {
+  const b = e.target.closest("[data-stx=premove]"); if (!b) return;
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), i = Number(b.closest("[data-i]").dataset.i);
+  cdStudioSet("pictures", (cdVal(c, "pictures") || []).filter((_, j) => j !== i));
+}
+
 // ---- the trim: the stretch of the video around the clip as a row of small pictures, with two handles to drag
 const STRIP_PAD = 20;
 async function cdStripInit() {
@@ -6189,7 +6258,8 @@ function cdSync() {        // the controls and the draft bar follow the draft
   ["start", "end"].forEach(k => { const el = $(`#clipdlg [data-trim="${k}"]`); if (el) el.textContent = fmt(cdVal(c, k)) + (String(cdVal(c, k)).includes(".") ? "." + String(cdVal(c, k)).split(".")[1].slice(0, 1) : ""); });
   const l = $("#cdlen"); if (l) l.textContent = fmt(Math.max(0, cdVal(c, "end") - cdVal(c, "start")));
   cdStripSync();
-  const changed = ["hook", "style", "layout", "start", "end"].some(k => k in D.draft && String(D.draft[k]) !== String(c[k]));
+  const changed = ["hook", "style", "layout", "start", "end"].some(k => k in D.draft && String(D.draft[k]) !== String(c[k]))
+    || ["music", "pictures"].some(k => k in D.draft && JSON.stringify(D.draft[k]) !== JSON.stringify(c[k] ?? (k === "music" ? null : [])));
   const bar = $("#cddraft"); if (bar) bar.hidden = !changed;
   if (!changed && D.view === "preview") cdView("video");
 }
@@ -6849,6 +6919,7 @@ document.addEventListener("click", async e => {
     if (a === "cdupdate" || a === "cdcopy") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), body = {};
       ["hook", "style", "layout", "start", "end"].forEach(k => body[k] = cdVal(c, k));
+      if (a === "cdupdate") { body.music = cdVal(c, "music") || null; body.pictures = cdVal(c, "pictures") || []; }
       if (a === "cdupdate") { await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Updating the video. Posts wait for the new version.", "ok"); D.draft = {}; await tick(); return drawClipDlg(true); }
       const r = await send(`/api/jobs/${D.jid}/clips/${D.cid}/copy`, body); D.draft = {}; await send(`/api/jobs/${D.jid}/clips/${D.cid}`, {draft: {}}, "PATCH");
       toast("Making a new clip. This one stays as it is.", "ok"); await tick(); if (r?.clip) { D.cid = r.clip; drawClipDlg(true); } return;

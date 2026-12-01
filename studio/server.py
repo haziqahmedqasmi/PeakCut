@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, logs, media, posting,
+from . import (accounts, addons, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, logs, media, posting,
                profiles, render, safe, templates, transcribe, usage, vault)
 
 from . import tools as _tools  # noqa: E402
@@ -141,6 +141,8 @@ class Gate:
             piece = method == "PUT" and path.startswith("/api/upload/")
             cap = ((min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) if piece else config.MAX_UPLOAD_MB) + 8) * 1024 * 1024 \
                 if path == "/api/upload" or piece else 256 * 1024
+            if method == "POST" and path.startswith("/api/studio/"):
+                cap = 26 * 1024 * 1024
             if method == "POST" and path == "/api/watermark":
                 cap = 6 * 1024 * 1024
             if method == "POST" and path.endswith("/logo") and path.startswith(("/api/my-campaigns/", "/api/creators/")):
@@ -2134,6 +2136,69 @@ def campaign_logo_file(cid: str, key: str):
     kinds = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
              ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
     return FileResponse(f, media_type=kinds.get(f.suffix.lower(), "application/octet-stream"), headers={"Cache-Control": "private, no-cache"})
+
+
+# ---------------------------------------------------------------- Studio: music and pictures kept for clips
+@app.get("/api/studio")
+def studio_list():
+    return {"music": addons.listing("music"), "pictures": addons.listing("pictures")}
+
+
+@app.post("/api/studio/{kind}")
+async def studio_upload(kind: str, file: UploadFile = File(...)):
+    if kind not in addons.KINDS:
+        raise HTTPException(404)
+    _throttle("logo:" + ctx.uid(), 20, 600)
+    ext = Path(file.filename or "").suffix.lower()
+    try:
+        name = addons.new_name(kind, ext)
+    except ValueError:
+        raise HTTPException(400, "Use " + ", ".join(e[1:].upper() for e in addons.KINDS[kind]) + " files.")
+    if len(addons.listing(kind)) >= 30:
+        raise HTTPException(400, "That's 30 files already. Delete one you no longer use.")
+    d = addons.folder(kind)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp, size, cap = d / (name + ".part"), 0, addons.MAX_MB[kind] * 1024 * 1024
+    try:
+        with tmp.open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > cap:
+                    raise HTTPException(413, f"That file is too big. The limit is {addons.MAX_MB[kind]} MB.")
+                f.write(chunk)
+
+        def readable(p):
+            what = "a:0" if kind == "music" else "v:0"
+            out = media.run(["ffprobe", "-v", "error", "-select_streams", what, "-show_entries", "stream=codec_type",
+                             "-of", "json", str(p)])
+            return bool((json.loads(out).get("streams") or []))
+        try:
+            ok = await run_in_threadpool(readable, tmp)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if not ok:
+            raise HTTPException(400, "That file couldn't be read as " + ("sound." if kind == "music" else "a picture."))
+        tmp.replace(d / name)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"file": name, **studio_list()}
+
+
+@app.get("/api/studio/{kind}/{name}")
+def studio_file(kind: str, name: str):
+    if kind not in addons.KINDS:
+        raise HTTPException(404)
+    f = addons.path(kind, name)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=300"})
+
+
+@app.delete("/api/studio/{kind}/{name}")
+def studio_delete(kind: str, name: str):
+    if kind not in addons.KINDS or not addons.delete(kind, name):
+        raise HTTPException(404)
+    return studio_list()
 
 
 # ---------------------------------------------------------------- the watermark

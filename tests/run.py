@@ -118,7 +118,8 @@ def main() -> int:
                 ("the log: plain, JSON, tracebacks", ["tests/test_logs.py"]),
                 ("Ctrl+C stops PeakCut; a failed clip is written to the log file", ["tests/test_shutdown.py"]),
                 ("posting: side by side, refusals, waiting and trying again", ["tests/test_posting.py"]),
-                ("mark a moment, empty webcam, several AI keys, watermark", ["tests/test_features.py"])]
+                ("mark a moment, empty webcam, several AI keys, watermark", ["tests/test_features.py"]),
+                ("Studio: music and pictures on a clip", ["tests/test_studio.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
