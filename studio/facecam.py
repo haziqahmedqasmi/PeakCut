@@ -713,9 +713,10 @@ EMPTY_W = 320          # the webcam is looked at this wide
 EMPTY_LOOKS = 6        # frames spread over the clip
 
 
-def occupied(path: str | Path, box, looks: int = EMPTY_LOOKS) -> bool:
+def occupied(path: str | Path, box, looks: int = EMPTY_LOOKS, start: float = 0.0, length: float | None = None) -> bool:
     """False only when the webcam box of THIS clip shows no face in any of a few frames: the streamer stepped away
-    and the camera shows an empty chair. Everything uncertain (no OpenCV, no face model, an unreadable file) says
+    and the camera shows an empty chair. `start` and `length` pick the stretch of the file to look at (the clip, when
+    the file is a long video). Everything uncertain (no OpenCV, no face model, an unreadable file) says
     True, so the camera is kept unless it is clearly empty."""
     cv2 = _cv2()
     if cv2 is None or not box or len(box) != 4 or not Path(path).is_file():
@@ -723,14 +724,14 @@ def occupied(path: str | Path, box, looks: int = EMPTY_LOOKS) -> bool:
     x, y, w, h = (int(v) for v in box)
     if w < 16 or h < 16:
         return True
-    dur = _duration(path)
+    dur = length if length else max(0.0, _duration(path) - start)
     height = max(2, int(EMPTY_W * h / w) // 2 * 2)
     seen = 0
     use_yunet = YUNET.is_file() and hasattr(cv2, "FaceDetectorYN")
     finder = None if use_yunet else cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     det = cv2.FaceDetectorYN.create(str(YUNET), "", (EMPTY_W, height), 0.6, 0.3, 50) if use_yunet else None
     for i in range(looks):
-        t = dur * (i + 1) / (looks + 1) if dur > 1 else 0.0
+        t = start + (dur * (i + 1) / (looks + 1) if dur > 1 else 0.0)
         try:
             raw = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
                                   "-vf", f"crop={w}:{h}:{x}:{y},scale={EMPTY_W}:{height}", "-f", "rawvideo",

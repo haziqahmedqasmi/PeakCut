@@ -626,7 +626,7 @@ def watermark() -> dict:
         return {}
     return {"file": f, "pos": d.get("pos") if d.get("pos") in WM_POS else "br",
             "size": d.get("size") if d.get("size") in WM_SIZE else "s",
-            "opacity": max(20, min(100, int(d.get("opacity") or 70)))}
+            "opacity": max(20, min(100, int(d["opacity"]) if isinstance(d.get("opacity"), (int, float)) else 70))}
 
 
 def watermark_file() -> Path | None:

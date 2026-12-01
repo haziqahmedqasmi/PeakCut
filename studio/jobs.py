@@ -858,6 +858,12 @@ def render_one(job, clip, words):
             parts = {}
         if parts:
             extras = {**(extras or {}), **parts}
+        if local.get("facecam"):          # the streamer may have stepped away: an empty chair is not worth a quarter of the picture
+            if facecam.occupied(src, local["facecam"], start=local["start"], length=local["end"] - local["start"]):
+                clip.pop("cam_hidden", None)
+            else:
+                local.pop("facecam")
+                clip["cam_hidden"] = True
         need, got_h = int((job.get("options") or {}).get("quality") or 1080), int(job.get("height") or 0)
         clip["soft"] = bool(got_h and need > 1080 and got_h < need / 2)     # e.g. a 720p video with a zoomed-in cam
         out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"], extras=extras)

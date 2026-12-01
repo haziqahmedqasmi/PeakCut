@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import math
 import os
 import sys
 import re
@@ -1319,12 +1320,16 @@ def clip_strip(jid: str, cid: str, a: float = 0.0, b: float = 0.0):
     f, lo, hi = _strip_source(job, clip)
     if not f:
         raise HTTPException(404, "The original video is no longer kept.")
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise HTTPException(400, "Choose a stretch between 1 and 300 seconds.")
     a, b = max(lo, a), min(hi, b)
     if b - a < 1 or b - a > 300:
         raise HTTPException(400, "Choose a stretch between 1 and 300 seconds.")
     out = Path(job["dir"]) / "clips" / f"strip-{cid}-{int(a * 10)}-{int(b * 10)}.jpg"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
+        for old in out.parent.glob(f"strip-{cid}-*.jpg"):      # one filmstrip per clip is kept
+            old.unlink(missing_ok=True)
         tmp = out.with_suffix(".part.jpg")
         cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{a - lo:.2f}", "-t", f"{b - a:.2f}", "-i", str(f), "-an",
                "-vf", f"fps={STRIP_FRAMES / (b - a):.5f},scale=-2:120,tile={STRIP_FRAMES}x1", "-frames:v", "1", "-q:v", "6", str(tmp)]

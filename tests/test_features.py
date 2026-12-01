@@ -29,6 +29,8 @@ blank = Path(DATA) / "blank.mp4"
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=640x360:d=4", "-pix_fmt", "yuv420p", str(blank)], check=True)
 check("a clip with nobody in the camera box hides it", facecam.occupied(blank, [10, 10, 200, 150]), False)
 
+check("only the stretch asked for is looked at", facecam.occupied(blank, [10, 10, 200, 150], start=1.0, length=2.0), False)
+
 # ---- several AI keys
 K1, K2, K3 = "key-one-aaaaaaaaaaaa", "key-two-bbbbbbbbbbbb", "key-three-cccccccccc"
 ai.save("groq", ["llama-3.3-70b-versatile"], "", K1, [K2, K3, K2, "", K1])

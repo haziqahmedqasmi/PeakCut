@@ -872,11 +872,7 @@ class Session:
                 self.facecam_box = self._find_facecam(clip["src"])
                 self.facecam_checked = True
             if self.facecam_box:
-                # The streamer may have stepped away: an empty chair is not worth a quarter of the picture.
-                if facecam.occupied(clip["src"], self.facecam_box):
-                    clip["facecam"] = self.facecam_box
-                else:
-                    clip["cam_hidden"] = True
+                clip["facecam"] = self.facecam_box
         jobs.render_one(self.job, clip, list(self.words))
 
     def _cut(self, clip) -> bool:
