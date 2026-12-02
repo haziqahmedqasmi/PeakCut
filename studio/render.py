@@ -796,7 +796,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         offset = max(0.0, float(mus.get("offset") or 0))
         more += ["-stream_loop", "-1"] + (["-ss", f"{offset:.2f}"] if offset > 0 else []) + ["-i", bgm.name]
         dur = max(0.5, float(end) - float(start))
-        gain = max(0.01, min(1.0, float(mus.get("volume", 15)) / 100.0))
+        gain = max(0.02, min(1.0, (float(mus.get("volume", 15)) / 100.0) ** 0.78))
         fade_d = min(0.8, dur * 0.25)
         fade_st = max(0.0, dur - fade_d)
         if _has_audio(src):
@@ -804,7 +804,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
                 fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11,asplit=2[voice][sc];"
                        f"[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
                        f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus0];"
-                       f"[mus0][sc]sidechaincompress=threshold=0.03:ratio=4:attack=25:release=350:makeup=1[mus];"
+                       f"[mus0][sc]sidechaincompress=threshold=0.14:ratio=2.2:attack=25:release=300:makeup=1[mus];"
                        f"[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]")
             else:
                 fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[voice];"

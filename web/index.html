@@ -5110,7 +5110,7 @@ document.addEventListener("input", e => {
     const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
     if (D.mus) D.mus.volume = v;
     const lbl = $("#cd_mvol_lbl"); if (lbl) lbl.textContent = musVolLabel(v);
-    if (MUS.audio && MUS.mode === "clip") MUS.audio.volume = v / 100;
+    if (MUS.audio && (MUS.mode === "clip" || MUS.mode === "cd")) MUS.audio.volume = musGain(v);
     return;
   }
   if (e.target.id === "mus_q") { MUS.q = e.target.value; return drawMusicList(); }
@@ -6224,10 +6224,18 @@ function vpWire() {
 }
 const MUS = {tab:"all", q:"", online:null, busy:false, audio:null, playing:null, mode:""};
 const musVolLabel = v => `${v}% · ${v <= 25 ? "Low" : v <= 55 ? "Medium" : "Loud"}`;
+const musGain = v => Math.max(0, Math.min(1, Math.pow(Math.max(0, Math.min(100, Number(v) || 0)) / 100, 0.78)));
+function musSeek(aud, sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (aud.readyState >= 1) { try { aud.currentTime = s; } catch {} return; }
+  const onMeta = () => { aud.removeEventListener("loadedmetadata", onMeta); try { aud.currentTime = s; } catch {} };
+  aud.addEventListener("loadedmetadata", onMeta);
+}
 function musStop() {
   if (MUS.audio) { try { MUS.audio.pause(); } catch {} }
   MUS.playing = null; MUS.mode = "";
   $$("#musicdlg .mus-play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
+  const cdb = $("[data-act=cdmusprev]"); if (cdb) { cdb.classList.remove("on"); cdb.textContent = "▶"; }
 }
 function musSyncVideo(v, play, seek) {
   const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid);
@@ -6237,20 +6245,21 @@ function musSyncVideo(v, play, seek) {
   }
   if (!MUS.audio) MUS.audio = new Audio();
   const src = `/api/music/${encodeURIComponent(D.mus.id)}/file`;
-  if (!MUS.audio.src.endsWith(src)) MUS.audio.src = src;
+  const changed = !MUS.audio.src.endsWith(src);
+  if (changed) MUS.audio.src = src;
   MUS.audio.loop = true;
-  MUS.audio.volume = Math.max(0, Math.min(1, (D.mus.volume ?? 15) / 100));
+  MUS.audio.volume = musGain(D.mus.volume ?? 15);
   MUS.mode = "clip";
   if (!play) { try { MUS.audio.pause(); } catch {} return; }
-  if (seek || Math.abs(MUS.audio.currentTime - ((D.mus.offset || 0) + (v.currentTime || 0))) > 0.6) {
-    try { MUS.audio.currentTime = (D.mus.offset || 0) + (v.currentTime || 0); } catch {}
-  }
+  const target = (D.mus.offset || 0) + (v.currentTime || 0);
+  if (changed || seek || Math.abs((MUS.audio.currentTime || 0) - target) > 0.6) musSeek(MUS.audio, target);
   MUS.audio.play().catch(() => {});
 }
 function cdMusicHtml(c) {
-  const m = D.mus, hasCur = !!c?.music?.id;
+  const m = D.mus, hasCur = !!c?.music?.id, playing = MUS.mode === "cd" && MUS.playing === m?.id;
   return `<div class="ce3-mus">
     <div class="ce3-mtop">
+      ${m?.id ? `<button type="button" class="mus-play${playing ? " on" : ""}" data-act="cdmusprev" title="Preview track" aria-label="Preview">${playing ? "⏸" : "▶"}</button>` : ""}
       <span class="ce3-mname">${m?.id ? "🎵 " + esc(m.title || m.id) : "No background music"}</span>
       <div class="row" style="gap:6px;flex:none">
         <button type="button" class="btn sm" data-act="openmusic">${m?.id ? "Change" : "Choose audio"}</button>
@@ -6265,10 +6274,37 @@ function cdMusicHtml(c) {
     ${m?.id || hasCur ? `<button type="button" class="btn sm" data-act="applymusic" style="width:fit-content">${ic("scissors")}${m?.id ? "Update video with music" : "Update video without music"}</button>` : ""}
   </div>`;
 }
-function cdRefreshMusic() {
+function cdRefreshMusic(autoplay) {
   const box = $("#cd_music_box"), j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid);
   if (box && c) box.innerHTML = cdMusicHtml(c);
-  const v = $("#stage video"); if (v && !v.paused) musSyncVideo(v, true); else if (!D.mus?.id && MUS.mode === "clip") musStop();
+  const v = $("#stage video");
+  if (!D.mus?.id) { if (MUS.mode === "clip" || MUS.mode === "cd") musStop(); return; }
+  if (autoplay && v && !c?.music?.id) {
+    if (v.ended || v.currentTime >= (v.duration || 0) - 0.2) v.currentTime = 0;
+    v.muted = false;
+    v.play().catch(() => cdPreviewSolo());
+    musSyncVideo(v, true, true);
+  } else if (autoplay) {
+    cdPreviewSolo();
+  } else if (v && !v.paused) {
+    musSyncVideo(v, true);
+  }
+}
+function cdPreviewSolo() {
+  if (!D.mus?.id) return;
+  const tid = D.mus.id;
+  if (MUS.mode === "cd" && MUS.playing === tid) { musStop(); return; }
+  musStop();
+  const v = $("#stage video"); if (v && !v.paused) v.pause();
+  if (!MUS.audio) MUS.audio = new Audio();
+  MUS.playing = tid; MUS.mode = "cd";
+  MUS.audio.src = `/api/music/${encodeURIComponent(tid)}/file`;
+  MUS.audio.loop = true;
+  MUS.audio.volume = musGain(D.mus.volume ?? 15);
+  musSeek(MUS.audio, D.mus.offset || 0);
+  const b = $("[data-act=cdmusprev]"); if (b) { b.classList.add("on"); b.textContent = "⏸"; }
+  MUS.audio.onended = () => musStop();
+  MUS.audio.play().catch(() => { musStop(); toast("Could not play preview audio.", "bad"); });
 }
 function musSame(a, b) {
   if (!a && !b) return true;
@@ -6352,12 +6388,16 @@ function musPreview(tid, btn) {
   if (MUS.playing === tid) { musStop(); return; }
   musStop();
   if (!MUS.audio) MUS.audio = new Audio();
+  const t = (S.music?.tracks || []).find(x => x.id === tid);
   MUS.playing = tid; MUS.mode = "dlg";
   MUS.audio.src = `/api/music/${encodeURIComponent(tid)}/file`;
   MUS.audio.loop = false;
   MUS.audio.volume = 0.7;
-  if (btn) { btn.classList.add("on"); btn.textContent = "⏸"; }
+  if (t?.default_offset) musSeek(MUS.audio, t.default_offset);
+  if (btn) { btn.classList.add("on"); btn.textContent = "…"; }
+  MUS.audio.onplaying = () => { if (MUS.playing === tid && btn) btn.textContent = "⏸"; };
   MUS.audio.onended = () => musStop();
+  MUS.audio.onerror = () => { if (MUS.playing === tid) { musStop(); toast("Could not load preview audio.", "bad"); } };
   MUS.audio.play().catch(() => { musStop(); toast("Could not play preview audio.", "bad"); });
 }
 async function musSearchOnline(q) {
@@ -6381,7 +6421,7 @@ async function musImportTrack(url, title, category, btn) {
     D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: 0};
     MUS.online = null; MUS.q = "";
     toast(`Saved "${t.title}" to your library.`, "ok");
-    musStop(); $("#musicdlg").close(); cdRefreshMusic();
+    musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
   } finally { if (btn) { btn.disabled = false; btn.textContent = was; } }
 }
 async function musUpload(file) {
@@ -6394,7 +6434,7 @@ async function musUpload(file) {
   const t = data.track;
   D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: 0};
   toast(`Uploaded "${t.title}".`, "ok");
-  musStop(); $("#musicdlg").close(); cdRefreshMusic();
+  musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
 }
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target?.id === "mus_q") { e.preventDefault(); $('[data-act=musfind]')?.click(); }
@@ -7023,10 +7063,11 @@ document.addEventListener("click", async e => {
     if (a === "musfind") return musSearchOnline($("#mus_q")?.value);
     if (a === "musclearsearch") { MUS.online = null; return drawMusicOnline(); }
     if (a === "musplay") return musPreview(d.id, b);
+    if (a === "cdmusprev") return cdPreviewSolo();
     if (a === "muspick") {
       const t = (S.music?.tracks || []).find(x => x.id === d.id); if (!t) return;
-      D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: 0};
-      musStop(); $("#musicdlg").close(); return cdRefreshMusic();
+      D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: Number(t.default_offset || 0)};
+      musStop(); $("#musicdlg").close(); return cdRefreshMusic(true);
     }
     if (a === "musimponline") {
       const r = (MUS.online || [])[Number(d.i)]; if (!r) return;

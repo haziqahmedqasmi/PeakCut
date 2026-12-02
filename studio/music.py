@@ -40,6 +40,7 @@ BUILTIN = [
         "artist": "bestmade (CC-BY 3.0)",
         "category": "hindi",
         "duration": 140,
+        "default_offset": 12.0,
         "trending": True,
         "url": "https://archive.org/download/jamendo-296426/"
                + urllib.parse.quote("01-1554073-bestmade-Surprising mix with funk base and ethnic Indian voices.mp3"),
@@ -250,6 +251,7 @@ def list_tracks(uid: str) -> dict:
         "artist": t["artist"],
         "category": t["category"],
         "duration": t["duration"],
+        "default_offset": t.get("default_offset", 0),
         "builtin": True,
         "cached": (bdir / f"{t['id']}.mp3").is_file(),
         "trending": bool(t.get("trending")),
