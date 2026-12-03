@@ -1,4 +1,5 @@
 """Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+import os
 import re
 import shutil
 import subprocess
@@ -6,7 +7,9 @@ import tempfile
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates
+from . import config, logs, roman, split, templates
+
+log = logs.get("render")
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -650,6 +653,8 @@ def cam_filter(cam, layout, fg_h, crop="", frame=None):
 
 LOGO_BOX = {"s": (220, 70), "m": (320, 100), "l": (420, 130)}          # the most room a logo gets, by size
 LOGO_AT = {"tl": "44:56", "tc": "(W-w)/2:56", "tr": "W-w-44:56", "bl": "44:H-h-300", "bc": "(W-w)/2:H-h-300", "br": "W-w-44:H-h-300"}
+PIC_AT = {"tl": "40:60", "tc": "(W-w)/2:60", "tr": "W-w-40:60", "mc": "(W-w)/2:(H-h)/2",
+          "bl": "40:H-h-320", "bc": "(W-w)/2:H-h-320", "br": "W-w-40:H-h-320"}
 LOGO_STILL, LOGO_MOVING = (".png", ".jpg", ".jpeg", ".webp"), (".gif", ".mp4", ".mov", ".webm")
 
 
@@ -662,11 +667,43 @@ def _logo(logo, n):
     if logo.get("pos") == "full":
         return args + ["-i", str(path)], f"[{n}:v]scale={W}:{H},format=rgba[lg]", "0:0"
     bw, bh = LOGO_BOX.get(logo.get("size"), LOGO_BOX["m"])
-    return (args + ["-i", str(path)], f"[{n}:v]scale=w={bw}:h={bh}:force_original_aspect_ratio=decrease,format=rgba[lg]",
+    fade = f",colorchannelmixer=aa={int(logo['opacity']) / 100:.2f}" if logo.get("opacity") and int(logo["opacity"]) < 100 else ""
+    return (args + ["-i", str(path)], f"[{n}:v]scale=w={bw}:h={bh}:force_original_aspect_ratio=decrease,format=rgba{fade}[lg]",
             LOGO_AT.get(logo.get("pos"), LOGO_AT["tl"]))
 
 
-_qsv_ok = None
+
+
+# Video cards that can make the clip faster than the processor: tried in this order, each only if this ffmpeg has it,
+# and one that fails once (no card, old driver) is left out from then on. The processor (x264) is always the last
+# resort, so a clip is made either way.
+_HW = (("nvenc", "h264_nvenc", ["yuv420p", "-c:v", "h264_nvenc", "-cq", "23", "-preset", "p4", "-rc", "vbr", "-b:v", "0"]),
+       ("videotoolbox", "h264_videotoolbox", ["yuv420p", "-c:v", "h264_videotoolbox", "-q:v", "65"]),
+       ("qsv", "h264_qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
+_hw_state: dict = {}          # label -> True (worked) / False (failed once)
+_listed = None
+
+
+def _ffmpeg_has() -> str:
+    global _listed
+    if _listed is None:
+        try:
+            p = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20,
+                               encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+            _listed = p.stdout
+        except Exception:  # noqa: BLE001
+            _listed = ""
+    return _listed
+
+
+def encoders_to_try() -> list:
+    """The encoders to try for one clip, best first, ending with the processor."""
+    if os.environ.get("PEAKCUT_HW_ENCODE", "1").strip().lower() in ("0", "false", "no", "off"):
+        found = []
+    else:
+        listed = _ffmpeg_has()
+        found = [(label, enc) for label, name, enc in _HW if _hw_state.get(label) is not False and name in listed]
+    return found + [("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"])]
 RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
 
 
@@ -732,7 +769,6 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
 
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
                info, extras, meta, picture="") -> dict:
-    global _qsv_ok
     (work / f"{name}.ass").write_text(ass, encoding="utf-8")
     (work / "f").mkdir()
     for f in config.FONTS_DIR.glob("*.ttf"):
@@ -763,29 +799,50 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             fc += (f";[{n}:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1[e{i}];"
                    f"[{last}][e{i}]overlay={e['x']}:{e['y']}:shortest=1[ve{i}]")
             last, n = f"ve{i}", n + 1
+    for i, p in enumerate(extras.get("pictures") or []):      # Studio pictures, each on its own stretch of the clip
+        if not Path(p.get("path", "")).is_file():
+            continue
+        more += (["-ignore_loop", "0"] if p["path"].lower().endswith(".gif") else ["-loop", "1"]) + ["-i", p["path"]]
+        w = max(60, int(W * p["size"] / 100) // 2 * 2)
+        at = PIC_AT[p["pos"]]
+        fc += (f";[{n}:v]scale={w}:-2,format=rgba[sp{i}];[{last}][sp{i}]overlay={at}:shortest=1:"
+               f"enable='between(t,{p['start']:.2f},{p['end']:.2f})'[vp{i}]")
+        last, n = f"vp{i}", n + 1
+    music = extras.get("music")
+    music = music if music and Path(music.get("path", "")).is_file() else None
+    if music:
+        more += ["-stream_loop", "-1", "-i", music["path"]]
+        fc += (f";[0:a:0]loudnorm=I=-14:TP=-1.5:LRA=11[va];[{n}:a]volume={music['volume'] / 100:.2f},"
+               f"afade=t=out:st={max(0.0, end - start - 1.5):.2f}:d=1.5[ma];"
+               f"[va][ma]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]")
+        audio = ["-map", "[aout]"]
+        n += 1
+    else:
+        audio = ["-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
     base = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src), *more,
-            "-filter_complex", fc, "-map", f"[{last}]", "-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-filter_complex", fc, "-map", f"[{last}]", *audio,
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+    if music or extras.get("pictures"):       # looping inputs never end by themselves: the clip's length does
+        base += ["-t", f"{end - start:.2f}"]
     for k, v in (meta or {}).items():
         if v:
             base += ["-metadata", f"{k}={v}"]
     base += ["-movflags", "+faststart", "-pix_fmt"]
-    encoders = []
-    if _qsv_ok is not False:
-        encoders.append(("qsv", ["nv12", "-c:v", "h264_qsv", "-global_quality", "23", "-preset", "fast"]))
-    encoders.append(("x264", ["yuv420p", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast"]))
+    encoders = encoders_to_try()
     err, ok = None, False
     for label, enc in encoders:
+        log.info("Making %s with %s", name, label)
         p = subprocess.run(base + enc + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=RENDER_SECONDS)
         if p.returncode == 0:
-            if label == "qsv":
-                _qsv_ok = True
+            if label != "x264":
+                _hw_state[label] = True
             ok = True
             break
         err = p.stderr[-1200:]
-        if label == "qsv":
-            _qsv_ok = False
+        log.warning("Making %s with %s failed (code %s): %s", name, label, p.returncode, err[-300:].strip())
+        if label != "x264":
+            _hw_state[label] = False
     if not ok:
         raise RuntimeError(f"Render failed: {err}")
     cover_t = min(1.2, (end - start) / 2)

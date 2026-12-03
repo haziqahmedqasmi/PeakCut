@@ -120,8 +120,8 @@ check("...and nothing is left behind", sorted(p.name for p in config.MODELS_DIR.
 tampered.clear()
 downloads.clear()
 check("the owner can start the Arabic download", c.post("/api/speech/ar", headers=ORIGIN).status_code, 200)
-for _ in range(100):
-    if fetch_model.status("ar") == "ready":
+for _ in range(200):
+    if fetch_model.status("ar") == "ready" and not fetch_model.state["ar"]["doing"]:     # ready, and the clean-up after it done
         break
     time.sleep(0.05)
 check("Arabic arrives whole, in its own folder", (fetch_model.ready("ar"), sorted(p.name for p in fetch_model.folder("ar").iterdir())),

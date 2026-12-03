@@ -1709,6 +1709,19 @@ a.cw-r:hover{background:#EDE3DB}a.cw-r:hover>svg{color:var(--text)}
 .ce2-chips button:hover{border-color:#B8A99E}.ce2-chips button.on{border-color:var(--brand);outline:2px solid var(--brand);outline-offset:-2px}
 .ce2-chips .cap-prev{height:auto;font-size:11px;color:#fff;background:none;padding:0;overflow:visible}
 .ce2-seg{flex:1}.ce2-seg button{flex:1;justify-content:center;font-size:12px;padding:5px 4px}
+.ce3-tt{font-weight:600;color:var(--dim);margin-left:6px}.ce3-tt i{font-style:normal}
+.fs{position:relative;height:64px;border-radius:10px;overflow:hidden;background:var(--panel2,#0003);touch-action:none;--s:0%;--e:100%}
+.fs-pic{position:absolute;inset:0;background:var(--fs) center/100% 100% no-repeat}
+.fs-dim{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.62)}.fs-dim.l{left:0;width:var(--s)}.fs-dim.r{right:0;left:var(--e)}
+.fs-h{position:absolute;top:0;bottom:0;width:14px;margin:0 -7px;border:0;padding:0;border-radius:6px;background:var(--brand);cursor:ew-resize;box-shadow:0 0 0 2px #0008}
+.fs-h::after{content:"";position:absolute;left:5px;right:5px;top:22px;bottom:22px;border-left:2px solid #fff9;border-right:2px solid #fff9}
+.fs-h.l{left:var(--s)}.fs-h.r{left:var(--e)}.fs-h:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.pv-pic{position:absolute;height:auto;pointer-events:none;opacity:.95}
+.st-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.st-row label{display:flex;gap:4px;align-items:center;font-size:12px}
+.st-row input[type=number]{width:64px}.st-th{width:34px;height:34px;object-fit:contain;border-radius:6px;background:#8883}
+.st-tl{position:relative;height:28px;border-radius:8px;background:#8881;margin:6px 0;overflow:hidden}.st-tl i{position:absolute;height:6px;border-radius:3px;background:var(--brand);margin-top:3px}
+.wm-prev{width:120px;height:80px;border-radius:10px;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;display:grid;place-items:center}
+.wm-prev img{max-width:100%;max-height:100%}
 .ce2-trim{display:flex;gap:5px;flex:1;align-items:center}
 .ce2-step{flex:1;display:flex;align-items:center;height:32px;border:1px solid var(--line-2);border-radius:7px;overflow:hidden}
 .ce2-step button{width:26px;height:100%;border:0;background:none;color:var(--dim);font:700 15px inherit;cursor:pointer;transition:background-color .15s ease,color .15s ease}.ce2-step button:hover{background:var(--brand-soft);color:var(--brand-deep)}
@@ -2287,6 +2300,7 @@ const I = {
  "cog": "<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z\"/>",
  "plus": "<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>",
  "rec": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm0-160a72,72,0,1,0,72,72A72.08,72.08,0,0,0,128,56Zm0,128a56,56,0,1,1,56-56A56.06,56.06,0,0,1,128,184Z\"/>",
+ "flag": "<path d=\"M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C106.84,170.9,81.86,158.6,56,174.65V224a8,8,0,0,1-16,0V56a8,8,0,0,1,3.7-6.74C71,31.4,96.48,43.94,123.57,57.27c26.1,12.84,51.12,25.17,76.86,9.16A8,8,0,0,1,232,56Z\"/>",
  "stop": "<path d=\"M200,40H56A16,16,0,0,0,40,56V200a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,160H56V56H200V200Z\"/>",
  "folder": "<path d=\"M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z\"/>",
  "down": "<path d=\"M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z\"/>",
@@ -2874,7 +2888,11 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   const toolBar = S.status.no_ffmpeg ? `<div class="vb" role="alert">${ic("warn")}<span><b>PeakCut can't make clips yet: ffmpeg isn't installed on this computer.</b> Open a terminal, run <code>winget install Gyan.FFmpeg</code> (Mac: <code>brew install ffmpeg</code>, Linux: <code>sudo apt install ffmpeg</code>), then close PeakCut and start it again.</span></div>` : "";
   const aiBar = !toolBar && S.status.ai?.problem && me?.is_admin && S.view !== "usage" ? `<div class="vb" role="status">${ic("warn")}<span><b>The AI isn't answering.</b> ${esc(S.status.ai.problem)} PeakCut can't pick clips until this is fixed.</span><button class="btn sm primary" data-act="go" data-v="usage">Open AI</button></div>` : "";
   const diskBar = !toolBar && S.status.disk_full && S.view !== "settings" ? `<div class="vb" role="alert">${ic("warn")}<span><b>The drive PeakCut saves to is almost full, so it can't take new videos.</b> Free up space on it, or move PeakCut's folder to a bigger drive.</span>${me?.is_admin ? `<button class="btn sm primary" data-act="go" data-v="settings" data-tab="storage">Open Storage</button>` : ""}</div>` : "";
-  put($("#vbanner"), toolBar ? toolBar : diskBar ? diskBar : aiBar ? aiBar : upBar ? upBar : me && me.verified === false ? `<div class="vb" role="status">${ic("warn")}<span>Confirm your email to start clipping. We sent a link to <b>${esc(me.email)}</b>.</span><button class="btn sm" data-act="resendverify">Send a new link</button></div>`
+  // the original PeakCut has changes this version doesn't: a notice only, never installed from there
+  const og = S.status.upstream; let ogSeen = ""; try { ogSeen = localStorage.getItem("peakcut_upstream_seen") || ""; } catch {}
+  const origBar = og && og.latest !== ogSeen ? `<div class="vb" role="status">${ic("up")}<span><b>The original PeakCut has ${og.behind} new change${og.behind === 1 ? "" : "s"}</b> that this version doesn't have yet${og.notes && og.notes[0] ? `: ${esc(og.notes[0].title)}` : ""}.</span>
+    <a class="btn sm primary" href="${esc(og.url)}" target="_blank" rel="noopener">See them</a><button class="btn sm ghost" data-act="oglater" aria-label="Hide until the original changes again">Later</button></div>` : "";
+  put($("#vbanner"), toolBar ? toolBar : diskBar ? diskBar : aiBar ? aiBar : upBar ? upBar : origBar ? origBar : me && me.verified === false ? `<div class="vb" role="status">${ic("warn")}<span>Confirm your email to start clipping. We sent a link to <b>${esc(me.email)}</b>.</span><button class="btn sm" data-act="resendverify">Send a new link</button></div>`
     : kk && kk.ready === false && S.view !== "usage" ? `<div class="vb" role="status">${ic("bolt")}<span>${me?.is_admin ? "Add your AI key. PeakCut can't make clips or record until you do." : "The AI isn't set up on this server yet, so no clips can be made."}</span>${me?.is_admin && S.view !== "settings" ? `<button class="btn sm primary" data-act="go" data-v="usage">${ic("plus")}Add AI key</button>` : ""}</div>` : "");
   put($("#tpic"), pic); $("#tpic").classList.toggle("live", !!(c && (c.live_job || liveOn(c).length)));
   put($("#utabs"), tabs); moveInd(); $(".topbar").classList.toggle("tabbed", !!tabs);
@@ -4116,6 +4134,7 @@ function liveHtml(j) {
         <h3>${esc(j.title || j.source.name)}</h3><p class="sub">${esc(j.uploader)}${j.uploader ? " · " : ""}${esc(j.stage)}</p></div>
       <div class="lc-acts"><button class="btn primary" data-act="clipnow" data-j="${j.id}" data-s="30">${ic("scissors")}Clip last 30s</button>
         <button class="btn" data-act="clipnow" data-j="${j.id}" data-s="60">Last 60s</button>
+        <button class="btn" data-act="markmoment" data-j="${j.id}" title="Marks this moment: a clip is made from a little before it to a little after">${ic("flag")}Mark moment</button>
         <button class="btn danger" data-act="stoplive" data-j="${j.id}">${ic("stop")}Stop</button></div></div>
     <div class="stats"><div class="stat"><b data-l="el" data-lel="${esc(j.id)}">${fmt(L.elapsed)}</b><span>Recorded</span></div><div class="stat"><b data-l="buf"></b><span>Kept in buffer</span></div>
       <div class="stat">${everyPick(j.creator, L.every_min ?? 1)}<span>${L.every_min === 0 ? (L.auto?.warming ? "AI checks: learning the stream" : L.auto?.waiting ? "AI checks: jump spotted, checking soon" : `AI checks on jumps · ${L.auto?.spikes || 0} so far`) : "AI checks every"}</span></div>
@@ -4723,7 +4742,7 @@ function drawOverview() {
       <div class="steps across">${steps.map((x, i) => `<button class="step" data-act="step" data-to="${esc(x[2])}"><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><span class="d">${esc(x[1])}</span></span>${ic("arrowr")}</button>`).join("")}</div></div>` : ""}
     <div class="card"><div class="card-head"><div><h2>Streamers</h2></div></div>
       ${o.creators.length ? `<div class="scroll"><table><tr><th>Streamer</th><th>Status</th><th>Auto-post</th><th class="num">Clips today</th><th class="num">Posted today</th><th class="num">Waiting</th><th class="num">Failed</th><th class="num">Views</th><th class="num">Est. $</th></tr>
-      ${o.creators.map(r => `<tr><td><a class="lnk" href="#" data-act="go" data-v="c:${esc(r.id)}">${esc(r.name)}</a></td><td>${state(r)}</td><td>${r.autopost ? `<span class="pill ok">On</span>` : `<span class="pill">Off</span>`}</td><td class="num">${r.clips_today} <span class="sub">/ ${r.clips_total}</span></td><td class="num">${r.posted_today} <span class="sub">/ ${r.posted_total}</span></td><td class="num">${r.queued}</td><td class="num">${r.failed}</td><td class="num">${r.views.toLocaleString()}</td><td class="num">${r.earnings.toFixed(2)}</td></tr>`).join("")}</table></div>`
+      ${o.creators.map(r => `<tr><td><a class="lnk" href="#" data-act="go" data-v="c:${esc(r.id)}">${esc(r.name)}</a></td><td>${state(r)}</td><td>${r.autopost ? `<span class="pill ok">On</span>` : `<span class="pill">Off</span>`}</td><td class="num">${r.clips_today} <span class="sub">/ ${r.clips_total}</span></td><td class="num">${r.posted_today} <span class="sub">/ ${r.posted_total}</span></td><td class="num">${r.queued}</td><td class="num">${r.failed}</td><td class="num">${r.views.toLocaleString()}${r.score_check && r.score_check.suggested ? ` <span class="sub" title="From ${r.score_check.n} posted clips, higher scores did get more views. Clips from this score up did at least as well as a typical one.">try min ${r.score_check.suggested}</span>` : ""}</td><td class="num">${r.earnings.toFixed(2)}</td></tr>`).join("")}</table></div>`
       : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>No streamers yet</b>Add one to give each streamer their own workspace.</div>`}</div>
     <div class="card"${postSoon() ? " hidden" : ""}><div class="card-head"><div><h2>Post queue</h2><p class="sub">${o.paused ? "Paused. Recording and clipping carry on; nothing is posted." : "Queued clips go out at their scheduled time."}</p></div>
         <button class="btn ${o.paused ? "primary" : ""}" data-act="pause">${ic(o.paused ? "play" : "pause")}${o.paused ? "Resume posting" : "Pause all posting"}</button></div>
@@ -5143,6 +5162,11 @@ function aiFormDraw() {
       <div class="f" id="ai_pick"></div>
       <button class="btn primary" data-act="aisave">Save</button>
     </div>
+    ${pv.needs_key ? `<details class="ai-more"${(k.extra_hints || []).length ? " open" : ""}><summary>More keys (optional, up to 2)</summary>
+      <p class="help">When one key hits its limit, the next one is used. Same service. Typing here replaces the extra keys already saved${(k.extra_hints || []).length ? ` (saved: ${k.extra_hints.map(h => "\u2022\u2022\u2022\u2022" + esc(h)).join(", ")})` : ""}.</p>
+      <div class="ai-row"><label class="f">Second key<input id="ai_key2" type="password" autocomplete="off" spellcheck="false" placeholder="Paste another key"></label>
+        <label class="f">Third key<input id="ai_key3" type="password" autocomplete="off" spellcheck="false" placeholder="Paste another key"></label>
+        ${(k.extra_hints || []).length ? `<button type="button" class="btn" data-act="aiextraclear">Remove extra keys</button>` : ""}</div></details>` : ""}
     <div id="ai_check" class="ai-check" aria-live="polite"></div></div>`;
   aiPickDraw();
 }
@@ -5486,7 +5510,33 @@ function drawTplTab(body) {
   if (S.tplEdit) return drawTplEditor(body);
   body.innerHTML = `<section class="set-sec tpl-sec"><div class="tpl-top"><span class="grow"></span><button class="btn sm ghost" data-act="tplvideo">${ic("film")}Preview video</button><button class="btn primary sm" data-act="tplnew">${ic("plus")}New style</button></div>
     ${S.tpl.own.length ? `<h3 class="tpl-h">Yours</h3><div class="tpl-grid">${S.tpl.own.map(tplCard).join("")}</div>` : ""}
-    <h3 class="tpl-h">Ready-made</h3><div class="tpl-grid">${S.tpl.builtin.map(tplCard).join("")}</div></section>`;
+    <h3 class="tpl-h">Ready-made</h3><div class="tpl-grid">${S.tpl.builtin.map(tplCard).join("")}</div></section>
+    <section class="set-sec"><div id="wmcard"></div></section>`;
+  drawWatermark();
+}
+// A watermark: one picture on every clip that has no campaign logo of its own.
+async function drawWatermark() {
+  const box = $("#wmcard"); if (!box) return;
+  let w; try { w = await api("/api/watermark"); } catch { return; }
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${l}</option>`).join("");
+  box.innerHTML = `<h3 class="tpl-h">Watermark</h3><p class="help">A small picture, such as your logo, on every clip. A campaign's own logo is used instead on that campaign's clips.</p>
+    <div class="ai-row" style="align-items:flex-end">
+      ${w.has ? `<div class="wm-prev"><img src="/api/watermark/file?t=${Date.now()}" alt="Your watermark"></div>` : ""}
+      <label class="btn">${ic("up")}${w.has ? "Change picture" : "Upload picture"}<input id="wm_file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+      ${w.has ? `<label class="f">Place<select data-wm="pos">${opt([["tl", "Top left"], ["tc", "Top centre"], ["tr", "Top right"], ["bl", "Bottom left"], ["bc", "Bottom centre"], ["br", "Bottom right"]], w.pos)}</select></label>
+      <label class="f">Size<select data-wm="size">${opt([["s", "Small"], ["m", "Medium"], ["l", "Large"]], w.size)}</select></label>
+      <label class="f">See-through<select data-wm="opacity">${opt([["100", "None"], ["70", "A little"], ["40", "A lot"]], String(w.opacity))}</select></label>
+      <button class="btn danger" data-act="wmremove">Remove</button>` : ""}</div>
+    <p class="help">Clips already made keep how they look until you make them again.</p>`;
+  $("#wm_file").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await fetch("/api/watermark", {method: "POST", body: fd}); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "That didn't work."); toast("Watermark saved.", "ok"); } catch (err) { toast(err.message, "bad"); }
+    drawWatermark();
+  };
+  $$("[data-wm]", box).forEach(sel => sel.onchange = async () => {
+    try { await send("/api/watermark", {[sel.dataset.wm]: sel.dataset.wm === "opacity" ? Number(sel.value) : sel.value}, "PUT"); toast("Saved.", "ok"); } catch (err) { toast(err.message, "bad"); }
+  });
 }
 // ---- the editor: one preview, two tabs. Nothing is saved until Save changes.
 // Presets: each sets every option of one part at once (the captions' place is kept). The options stay below them.
@@ -5860,7 +5910,7 @@ document.addEventListener("change", async e => {
     }
     if (t.id === "cd_tpl") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), b = $("#clipdlg [data-act=cdremake]");
-      if (b) b.hidden = !c || t.value === (tplOf(c.template) ? c.template : "") || !t.value;
+      if (b) b.hidden = !c || (c.status !== "error" && (t.value === (tplOf(c.template) ? c.template : "") || !t.value));
     }
   } catch (er) { toast(er.message, "bad"); }
 });
@@ -5894,7 +5944,7 @@ async function drawSettings() {
     if (tab === "updates") {
       const u = await api("/api/update");
       body.innerHTML = `<section class="set-sec"><h2>Updates</h2><p class="help">PeakCut looks for a new version on GitHub every minute. Updating keeps your settings, keys, videos and clips.</p>
-        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "unknown")}</dd></div><div><dt>Newer version</dt><dd>${u.found ? `<span class="pill warn">Available</span>` : `<span class="pill ok">${ic("check")}You're up to date</span>`}</dd></div></dl>
+        <dl class="kv"><div><dt>This version</dt><dd>${esc(u.version || "unknown")}</dd></div><div><dt>Newer version</dt><dd>${u.found ? `<span class="pill warn">Available</span>` : `<span class="pill ok">${ic("check")}You're up to date</span>`}</dd></div>${u.upstream_repo ? `<div><dt>Original project</dt><dd>${u.upstream ? `<span class="pill warn">${u.upstream.behind} new change${u.upstream.behind === 1 ? "" : "s"}</span> <a class="lnk" href="${esc(u.upstream.url)}" target="_blank" rel="noopener">See them</a>` : `<span class="pill ok">${ic("check")}Nothing new</span>`}</dd></div>` : ""}</dl>
         ${u.found && u.can ? `<div class="row" style="margin:14px 0"><button class="btn primary" data-act="updnow">Update now</button></div>` : ""}
         <label class="sw" style="margin-top:16px"><input type="checkbox" id="upd_auto" ${u.auto ? "checked" : ""} ${u.can || u.auto ? "" : "disabled"}>Update automatically</label>
         <p class="help" style="margin-top:8px">${u.can ? "When it's on, a new version is installed by itself while nothing is recording or being made, and PeakCut restarts. Off by default." : esc(u.why)}</p></section>`;
@@ -6042,8 +6092,9 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Title <small id="cdsaved"></small><button type="button" class="btn sm ghost ce3-ai" data-act="writetext">${ic("bolt")}Write again with AI</button></label><input data-tx="title" maxlength="100" value="${esc(c.title)}" placeholder="What the post is called"></div>
         <div class="ce3-f"><label>Caption</label><textarea data-tx="description" rows="3" maxlength="2000" placeholder="Write a caption">${esc(c.description)}</textarea></div>
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
+        ${["done", "error"].includes(c.status) ? `<div class="ce3-f" id="cdtrim" hidden></div><div class="ce3-f" id="cdstudio"></div>` : ""}
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
-          <button class="btn sm primary" data-act="cdremake" hidden>${ic("scissors")}Make again</button></div>
+          <button class="btn sm primary" data-act="cdremake"${c.status === "error" ? "" : " hidden"}>${ic("scissors")}Make again</button></div>
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
         <div class="ce3-line"></div>
         <div id="dposts"></div>
@@ -6056,6 +6107,7 @@ function drawClipDlg(full) {
         <div class="ce-foot">${c.status === "done" ? `<a class="btn sm ghost" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}<span class="grow"></span>
           <button class="btn sm ghost" data-act="delclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("trash")}Delete</button></div>
       </div></div>`;
+    cdStripInit(); cdStudioInit();
     cdCal(); schTp(); cdLabel(); vpWire();
   } else if (D.sig !== sig) { $("#stage").innerHTML = stage; vpWire(); }
   D.sig = sig;
@@ -6063,6 +6115,120 @@ function drawClipDlg(full) {
 }
 // The clip as it will look with the changes, drawn over its own cover frame: the video band where the layout puts it,
 // the big text, the captions in their style, and the campaign's logo. Same geometry the server draws with.
+// ---- Studio: a music track and pictures on the clip. Kept in the draft until Update video.
+async function cdStudioInit() {
+  const box = $("#cdstudio"); if (!box) return;
+  try { D.studio = await api("/api/studio"); } catch { D.studio = {music: [], pictures: []}; }
+  if (!box.dataset.wired) {
+    box.dataset.wired = "1";
+    box.addEventListener("change", cdStudioChange); box.addEventListener("click", cdStudioClick);
+  }
+  cdStudioDraw();
+}
+const STUDIO_POS = [["tl", "Top left"], ["tc", "Top centre"], ["tr", "Top right"], ["mc", "Middle"], ["bl", "Bottom left"], ["bc", "Bottom centre"], ["br", "Bottom right"]];
+function cdStudioDraw() {
+  const box = $("#cdstudio"), c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!box || !c || !D.studio) return;
+  const m = cdVal(c, "music"), pics = cdVal(c, "pictures") || [], len = Math.max(1, cdVal(c, "end") - cdVal(c, "start"));
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v) ? " selected" : ""}>${esc(l)}</option>`).join("");
+  box.innerHTML = `<label>Studio <span class="ce3-tt">music and pictures</span></label>
+    <div class="st-row"><select data-st="music" aria-label="Music"><option value="">No music</option>${opt(D.studio.music.map((x, i) => [x.file, "Track " + (D.studio.music.length - i) + " (" + x.mb + " MB)"]), m?.file)}</select>
+      ${m ? `<select data-st="volume" aria-label="Music volume">${opt([[10, "Quiet"], [25, "Low"], [50, "Medium"], [80, "Loud"]], [10, 25, 50, 80].reduce((a, b) => Math.abs(b - m.volume) < Math.abs(a - m.volume) ? b : a))}</select>` : ""}
+      <label class="btn sm">${ic("up")}Add music<input type="file" data-up="music" accept="audio/*" hidden></label>
+      ${m ? `<audio controls preload="none" src="/api/studio/music/${encodeURIComponent(m.file)}" style="height:30px;max-width:180px"></audio>` : ""}</div>
+    ${pics.length ? `<div class="st-tl" aria-hidden="true">${pics.map((p, i) => `<i style="left:${Math.min(100, p.start / len * 100)}%;width:${Math.max(1.5, (Math.min(p.end, len) - p.start) / len * 100)}%;top:${i * 8}px"></i>`).join("")}</div>` : ""}
+    ${pics.map((p, i) => `<div class="st-row" data-i="${i}"><img class="st-th" src="/api/studio/pictures/${encodeURIComponent(p.file)}" alt="">
+      <label>From<input type="number" min="0" max="${Math.floor(len)}" step="0.5" data-st="pstart" value="${p.start}"></label>
+      <label>To<input type="number" min="0" max="${Math.ceil(len)}" step="0.5" data-st="pend" value="${p.end}"></label>
+      <select data-st="ppos" aria-label="Place">${opt(STUDIO_POS, p.pos)}</select>
+      <select data-st="psize" aria-label="Size">${opt([[15, "Small"], [30, "Medium"], [50, "Large"], [100, "Full width"]], [15, 30, 50, 100].reduce((a, b) => Math.abs(b - p.size) < Math.abs(a - p.size) ? b : a))}</select>
+      <button type="button" class="btn sm ghost" data-stx="premove" aria-label="Remove picture">${ic("x")}</button></div>`).join("")}
+    <div class="st-row"><select data-st="padd" aria-label="Add a picture"${pics.length >= 6 ? " disabled" : ""}><option value="">Add a picture…</option>${opt(D.studio.pictures.map((x, i) => [x.file, "Picture " + (D.studio.pictures.length - i)]), "")}</select>
+      <label class="btn sm">${ic("up")}Upload picture<input type="file" data-up="pictures" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
+    <p class="help">Times are seconds from the start of the clip. Press Update video to make the new version.</p>`;
+}
+function cdStudioSet(k, v) {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
+  if (JSON.stringify(v) === JSON.stringify(c[k] ?? (k === "music" ? null : []))) delete D.draft[k]; else D.draft[k] = v;
+  if (D.view !== "preview" && k) cdView("preview");
+  cdPaint(); cdStudioDraw();
+}
+async function cdStudioChange(e) {
+  const t = e.target, c = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c) return;
+  if (t.dataset.up) {
+    const f = t.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await api(`/api/studio/${t.dataset.up}`, {method: "POST", body: fd}); D.studio = {music: r.music, pictures: r.pictures};
+      if (t.dataset.up === "music") cdStudioSet("music", {file: r.file, volume: cdVal(c, "music")?.volume ?? 25});
+      else cdStudioSet("pictures", [...(cdVal(c, "pictures") || []), {file: r.file, start: 0, end: Math.min(5, cdVal(c, "end") - cdVal(c, "start")), pos: "tr", size: 30}]); }
+    catch (err) { toast(err.message, "bad"); }
+    return;
+  }
+  const k = t.dataset.st; if (!k) return;
+  const pics = (cdVal(c, "pictures") || []).map(p => ({...p})), i = Number(t.closest("[data-i]")?.dataset.i);
+  if (k === "music") return cdStudioSet("music", t.value ? {file: t.value, volume: cdVal(c, "music")?.volume ?? 25} : null);
+  if (k === "volume") return cdStudioSet("music", {...cdVal(c, "music"), volume: Number(t.value)});
+  if (k === "padd") { if (!t.value) return; pics.push({file: t.value, start: 0, end: Math.min(5, cdVal(c, "end") - cdVal(c, "start")), pos: "tr", size: 30}); return cdStudioSet("pictures", pics); }
+  if (!pics[i]) return;
+  if (k === "pstart") pics[i].start = Math.max(0, Number(t.value) || 0);
+  if (k === "pend") pics[i].end = Math.max(pics[i].start + 0.5, Number(t.value) || 0);
+  if (k === "ppos") pics[i].pos = t.value;
+  if (k === "psize") pics[i].size = Number(t.value);
+  if (pics[i].end <= pics[i].start) pics[i].end = pics[i].start + 1;
+  cdStudioSet("pictures", pics);
+}
+function cdStudioClick(e) {
+  const b = e.target.closest("[data-stx=premove]"); if (!b) return;
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), i = Number(b.closest("[data-i]").dataset.i);
+  cdStudioSet("pictures", (cdVal(c, "pictures") || []).filter((_, j) => j !== i));
+}
+
+// ---- the trim: the stretch of the video around the clip as a row of small pictures, with two handles to drag
+const STRIP_PAD = 20;
+async function cdStripInit() {
+  const box = $("#cdtrim"); if (!box) return;
+  const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); if (!c) return;
+  let r; try { r = await api(`/api/jobs/${D.jid}/clips/${D.cid}/trim`); } catch { return; }
+  if (!r.ok || r.hi - r.lo < 4) return;
+  const a = Math.max(r.lo, c.start - STRIP_PAD), b = Math.min(r.hi, c.end + STRIP_PAD);
+  D.strip = {a, b, lo: r.lo, hi: r.hi};
+  box.hidden = false;
+  box.innerHTML = `<label>Trim <span class="ce3-tt"><b data-trim="start"></b> to <b data-trim="end"></b> · <i id="cdlen"></i></span></label>
+    <div class="fs" id="fs" style="--fs:url(/api/jobs/${encodeURIComponent(D.jid)}/clips/${encodeURIComponent(D.cid)}/strip.jpg?a=${a}&b=${b})">
+      <div class="fs-pic"></div><div class="fs-dim l"></div><div class="fs-dim r"></div>
+      <button type="button" class="fs-h l" data-h="start" aria-label="Start of the clip" role="slider"></button>
+      <button type="button" class="fs-h r" data-h="end" aria-label="End of the clip" role="slider"></button></div>
+    <p class="help">Drag the handles, or use the arrow keys on one. Press Update video to make the new cut.</p>`;
+  const fs = $("#fs");
+  fs.addEventListener("pointerdown", ev => {
+    const h = ev.target.closest(".fs-h"); if (!h) return;
+    ev.preventDefault(); h.setPointerCapture(ev.pointerId);
+    const k = h.dataset.h, mv = e => {
+      const box = fs.getBoundingClientRect(), S0 = D.strip, t = S0.a + Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * (S0.b - S0.a);
+      cdStripSet(k, t);
+    };
+    h.addEventListener("pointermove", mv); h.addEventListener("pointerup", () => h.removeEventListener("pointermove", mv), {once: true});
+  });
+  fs.addEventListener("keydown", ev => {
+    const h = ev.target.closest(".fs-h"); if (!h || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    ev.preventDefault();
+    const c2 = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c2) return;
+    cdStripSet(h.dataset.h, Number(cdVal(c2, h.dataset.h)) + (ev.key === "ArrowRight" ? 1 : -1) * (ev.shiftKey ? 0.1 : 0.5));
+  });
+  cdSync();
+}
+function cdStripSet(k, t) {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), S0 = D.strip; if (!c || !S0) return;
+  t = Math.round(t * 10) / 10;
+  const s0 = Number(cdVal(c, "start")), e0 = Number(cdVal(c, "end")), MIN = 3;
+  t = k === "start" ? Math.max(S0.lo, Math.min(t, e0 - MIN)) : Math.min(S0.hi, Math.max(t, s0 + MIN));
+  cdEdit(k, t);
+}
+function cdStripSync() {
+  const c = jobOf(D.jid)?.clips.find(x => x.id === D.cid), S0 = D.strip, fs = $("#fs"); if (!c || !S0 || !fs) return;
+  const p = t => Math.max(0, Math.min(100, (t - S0.a) / (S0.b - S0.a) * 100)), s = p(cdVal(c, "start")), e = p(cdVal(c, "end"));
+  fs.style.setProperty("--s", s + "%"); fs.style.setProperty("--e", e + "%");
+  $$("#fs .fs-h").forEach(h => { const v = Number(cdVal(c, h.dataset.h)); h.setAttribute("aria-valuenow", v); h.setAttribute("aria-valuetext", fmt(v)); });
+}
 function cdVal(c, k) { return D.draft[k] ?? c[k]; }
 function cdPaint() {
   const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); if (!c || !$("#cdprev")) return;
@@ -6085,7 +6251,9 @@ function cdPaint() {
     <div class="cp9-hook" style="top:${y(g.hook)}" contenteditable="plaintext-only" spellcheck="false" data-live="hook" title="Click to change the big text">${esc(cdVal(c, "hook") || "")}</div>
     ${e?.overlay_text ? `<div class="cp9-note" style="top:${y(g.hook + 120)}">${esc(e.overlay_text)}</div>` : ""}
     <div class="cp9-cap" style="top:${y(g.cap)};font-family:${look.font},sans-serif;font-weight:${look.w || 400}">${cap.slice(0, -1).map(esc).join(" ")} <span style="color:${look.hl}">${esc(cap.at(-1) || "")}</span></div>
-    ${logo}</div>`);
+    ${logo}${(cdVal(c, "pictures") || []).map(p => { const v = p.pos[0] === "t" ? "top:3.1%" : p.pos[0] === "b" ? "bottom:16.7%" : "top:50%;margin-top:-" + (p.size / 4) + "%",
+        h = p.pos[1] === "l" ? "left:3.7%" : p.pos[1] === "r" ? "right:3.7%" : "left:" + ((100 - p.size) / 2) + "%";
+      return `<img class="pv-pic" src="/api/studio/pictures/${encodeURIComponent(p.file)}" alt="" style="${v};${h};width:${p.size}%" title="Shown from ${p.start}s to ${p.end}s">`; }).join("")}</div>`);
   cdSync();
 }
 function cdSync() {        // the controls and the draft bar follow the draft
@@ -6093,7 +6261,9 @@ function cdSync() {        // the controls and the draft bar follow the draft
   ["style", "layout"].forEach(f => $$(`#clipdlg [data-pick="${f}"] button`).forEach(b => { const on = b.dataset.v === cdVal(c, f); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }));
   ["start", "end"].forEach(k => { const el = $(`#clipdlg [data-trim="${k}"]`); if (el) el.textContent = fmt(cdVal(c, k)) + (String(cdVal(c, k)).includes(".") ? "." + String(cdVal(c, k)).split(".")[1].slice(0, 1) : ""); });
   const l = $("#cdlen"); if (l) l.textContent = fmt(Math.max(0, cdVal(c, "end") - cdVal(c, "start")));
-  const changed = ["hook", "style", "layout", "start", "end"].some(k => k in D.draft && String(D.draft[k]) !== String(c[k]));
+  cdStripSync();
+  const changed = ["hook", "style", "layout", "start", "end"].some(k => k in D.draft && String(D.draft[k]) !== String(c[k]))
+    || ["music", "pictures"].some(k => k in D.draft && JSON.stringify(D.draft[k]) !== JSON.stringify(c[k] ?? (k === "music" ? null : [])));
   const bar = $("#cddraft"); if (bar) bar.hidden = !changed;
   if (!changed && D.view === "preview") cdView("video");
 }
@@ -6310,11 +6480,19 @@ document.addEventListener("click", async e => {
       S.aiF.main = d.v; S.aiF.gone = ""; if (S.aiF.backup === d.v) S.aiF.backup = "";
       return aiPickDraw();
     }
+    if (a === "wmremove") { try { await api("/api/watermark", {method: "DELETE"}); toast("Watermark removed.", "ok"); } catch (err) { toast(err.message, "bad"); } return drawWatermark(); }
+    if (a === "aiextraclear") {
+      b.disabled = true;
+      try { await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: "", extra_keys: []}, "PUT"); S.status = await api("/api/status"); await drawAiKey(); toast("Extra keys removed.", "ok"); }
+      catch (err) { toast(err.message, "bad"); } finally { b.disabled = false; }
+      return;
+    }
     if (a === "aitype") { S.aiF.typing = d.v === "1"; aiPickDraw(); if (S.aiF.typing) $("#ai_model_type")?.focus(); return; }
     if (a === "aisave" || a === "aitest") {
       b.disabled = true;
       try {
-        if (a === "aisave") await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: $("#ai_key").value}, "PUT");
+        if (a === "aisave") await send("/api/ai", {provider: $("#ai_provider").value, models: $("#ai_model").value, base_url: $("#ai_base").value, key: $("#ai_key").value,
+          ...(["#ai_key2", "#ai_key3"].some(i => $(i)?.value.trim()) ? {extra_keys: ["#ai_key2", "#ai_key3"].map(i => $(i).value.trim())} : {})}, "PUT");
         let ok = null, why = "";
         try { ok = await send("/api/ai/test"); } catch (err) { why = err.message; }
         S.status = await api("/api/status"); drawShell(); await drawAiKey(); loadUsage();
@@ -6598,6 +6776,7 @@ document.addEventListener("click", async e => {
       send(`/api/live/${d.j}/stop`, {auto: r.pick || ""}).catch(e => toast(e.message, "bad")).finally(tick); return;
     }
     if (a === "clipnow") { await send(`/api/live/${d.j}/clip`, {seconds:Number(d.s)}); return toast(`Clipping the last ${d.s} seconds…`, "ok"); }
+    if (a === "markmoment") { await send(`/api/live/${d.j}/mark`, {}); return toast("Marked. The clip is made once the next 10 seconds are recorded.", "ok"); }
     if (a === "resendverify") {
       b.disabled = true;
       try { const r = await send("/api/auth/resend-verification"); if (r.verified) { S.status = await api("/api/status"); drawShell(); return toast("Your email is already confirmed.", "ok"); }
@@ -6608,8 +6787,8 @@ document.addEventListener("click", async e => {
     if (a === "tour") return startTour();
     if (a === "whatsnew") return go("updates");
     if (a.startsWith("tpl") || a === "gotpls" || a === "cbopts" || a === "cbsave") return tplAct(a, d);
-    if (a === "cdremake") { const v = $("#cd_tpl")?.value; if (!v) return;
-      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, {template: v}); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
+    if (a === "cdremake") { const v = $("#cd_tpl")?.value;   // no style picked (a clip that failed): make it again as it was
+      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, v ? {template: v} : {}); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
     if (a === "settab") { e.preventDefault(); if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       S.tplEdit = null; S.stab = d.k; remember("settings", d.k); return drawSettings(); }
     if (a === "updseen") { try { localStorage.setItem("peakcut_updated_seen", S.status.updated?.version || ""); } catch {} return drawShell(); }
@@ -6632,6 +6811,7 @@ document.addEventListener("click", async e => {
       const st = await send("/api/update/install", {});
       S.status.updater = st; drawShell(); return updWatch();
     }
+    if (a === "oglater") { try { localStorage.setItem("peakcut_upstream_seen", S.status.upstream?.latest || ""); } catch {} return drawShell(); }
     if (a === "updlater") { try { localStorage.setItem("peakcut_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
     if (a === "storopen") { await send("/api/storage/open"); return; }
     if (a === "storchange") { S.storOpen = !S.storOpen; S.storNew = ""; return drawSettings(); }
@@ -6743,6 +6923,7 @@ document.addEventListener("click", async e => {
     if (a === "cdupdate" || a === "cdcopy") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), body = {};
       ["hook", "style", "layout", "start", "end"].forEach(k => body[k] = cdVal(c, k));
+      body.music = cdVal(c, "music") || null; body.pictures = cdVal(c, "pictures") || [];
       if (a === "cdupdate") { await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Updating the video. Posts wait for the new version.", "ok"); D.draft = {}; await tick(); return drawClipDlg(true); }
       const r = await send(`/api/jobs/${D.jid}/clips/${D.cid}/copy`, body); D.draft = {}; await send(`/api/jobs/${D.jid}/clips/${D.cid}`, {draft: {}}, "PATCH");
       toast("Making a new clip. This one stays as it is.", "ok"); await tick(); if (r?.clip) { D.cid = r.clip; drawClipDlg(true); } return;

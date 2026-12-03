@@ -7,7 +7,9 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import math
 import os
+import sys
 import re
 import shutil
 import threading
@@ -25,8 +27,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, templates, transcribe, usage)
+from . import (accounts, addons, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, logs, media, posting,
+               profiles, render, safe, templates, transcribe, usage, vault)
 
 from . import tools as _tools  # noqa: E402
 
@@ -86,6 +88,7 @@ def whats_new_page():
 
 @app.on_event("startup")
 def _startup():
+    logs.setup()
     db.init()
     if config.RELEASE_NOTICE:
         threading.Thread(target=_tell_release, daemon=True).start()
@@ -95,6 +98,10 @@ def _startup():
         except OSError:
             pass
     render.install_fonts()
+    try:
+        accounts.seal_existing()      # secrets an older version saved as plain text are locked now (studio/vault.py)
+    except Exception as e:  # noqa: BLE001 - never stops the server from starting
+        print(f"  Could not lock saved secrets: {e}", flush=True)
     if _tools.missing():
         print("\n  " + _tools.HELP + "\n", flush=True)
     if not transcribe.REMOTE and config.env("PEAKCUT_FETCH_MODEL", "1") != "0":     # the speech model: fetched now, in the background, if it was never downloaded
@@ -135,6 +142,10 @@ class Gate:
             piece = method == "PUT" and path.startswith("/api/upload/")
             cap = ((min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) if piece else config.MAX_UPLOAD_MB) + 8) * 1024 * 1024 \
                 if path == "/api/upload" or piece else 256 * 1024
+            if method == "POST" and path.startswith("/api/studio/"):
+                cap = 26 * 1024 * 1024
+            if method == "POST" and path == "/api/watermark":
+                cap = 6 * 1024 * 1024
             if method == "POST" and path.endswith("/logo") and path.startswith(("/api/my-campaigns/", "/api/creators/")):
                 cap = 26 * 1024 * 1024          # a campaign's logo: a picture, a GIF or a short video (MAX_LOGO_MB)
             try:
@@ -578,7 +589,7 @@ def update_auto(request: Request, body: dict = Body(...)):
 @app.get("/api/update")
 def update_get(request: Request):
     _admin(request)
-    return {**updates.state(), "found": updates.latest()}
+    return {**updates.state(), "found": updates.latest(), "upstream": updates.latest_upstream(), "upstream_repo": updates.UPSTREAM if updates.WATCH else ""}
 
 
 @app.get("/healthz")
@@ -760,7 +771,7 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
 def status(request: Request):
     from . import notices
     me_ = _me(request)
-    return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
+    return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "upstream": updates.latest_upstream() if me_.is_admin else None, "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
             "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
@@ -1277,6 +1288,60 @@ def _clip_or_404(jid: str, cid: str):
     if not clip:
         raise HTTPException(404, "No such clip")
     return job, clip
+
+
+# ---------------------------------------------------------------- the filmstrip behind the trim handles
+STRIP_FRAMES = 12
+
+
+def _strip_source(job, clip):
+    """(file, its start on the video's clock, its end): where pictures for this clip can be taken from."""
+    if clip.get("src") and Path(clip["src"]).is_file():
+        lo = float(clip.get("src_offset") or 0.0)
+        return Path(clip["src"]), lo, float(clip.get("src_end") or job.get("duration") or clip["end"])
+    sp = job.get("source_path")
+    if sp and Path(sp).is_file():
+        return Path(sp), 0.0, float(job.get("duration") or clip["end"])
+    return None, 0.0, 0.0
+
+
+@app.get("/api/jobs/{jid}/clips/{cid}/trim")
+def clip_trim_range(jid: str, cid: str):
+    """How far this clip can be moved: the stretch of the video that is still kept."""
+    job, clip = _clip_or_404(jid, cid)
+    f, lo, hi = _strip_source(job, clip)
+    return {"ok": bool(f), "lo": round(lo, 2), "hi": round(hi, 2)}
+
+
+@app.get("/api/jobs/{jid}/clips/{cid}/strip.jpg")
+def clip_strip(jid: str, cid: str, a: float = 0.0, b: float = 0.0):
+    """One picture of small frames side by side, from second `a` to `b` of the video."""
+    job, clip = _clip_or_404(jid, cid)
+    f, lo, hi = _strip_source(job, clip)
+    if not f:
+        raise HTTPException(404, "The original video is no longer kept.")
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise HTTPException(400, "Choose a stretch between 1 and 300 seconds.")
+    a, b = max(lo, a), min(hi, b)
+    if b - a < 1 or b - a > 300:
+        raise HTTPException(400, "Choose a stretch between 1 and 300 seconds.")
+    out = Path(job["dir"]) / "clips" / f"strip-{cid}-{int(a * 10)}-{int(b * 10)}.jpg"
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        for old in out.parent.glob(f"strip-{cid}-*.jpg"):      # one filmstrip per clip is kept
+            old.unlink(missing_ok=True)
+        tmp = out.with_suffix(".part.jpg")
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{a - lo:.2f}", "-t", f"{b - a:.2f}", "-i", str(f), "-an",
+               "-vf", f"fps={STRIP_FRAMES / (b - a):.5f},scale=-2:120,tile={STRIP_FRAMES}x1", "-frames:v", "1", "-q:v", "6", str(tmp)]
+        try:
+            media.run(cmd, timeout=90)
+        except Exception:  # noqa: BLE001
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(500, "The pictures could not be made.")
+        if not tmp.is_file():
+            raise HTTPException(500, "The pictures could not be made.")
+        tmp.replace(out)
+    return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 
 
 @app.put("/api/jobs/{jid}/clips/{cid}/text")
@@ -2078,6 +2143,141 @@ def campaign_logo_file(cid: str, key: str):
     return FileResponse(f, media_type=kinds.get(f.suffix.lower(), "application/octet-stream"), headers={"Cache-Control": "private, no-cache"})
 
 
+# ---------------------------------------------------------------- Studio: music and pictures kept for clips
+@app.get("/api/studio")
+def studio_list():
+    return {"music": addons.listing("music"), "pictures": addons.listing("pictures")}
+
+
+@app.post("/api/studio/{kind}")
+async def studio_upload(kind: str, file: UploadFile = File(...)):
+    if kind not in addons.KINDS:
+        raise HTTPException(404)
+    _throttle("logo:" + ctx.uid(), 20, 600)
+    ext = Path(file.filename or "").suffix.lower()
+    try:
+        name = addons.new_name(kind, ext)
+    except ValueError:
+        raise HTTPException(400, "Use " + ", ".join(e[1:].upper() for e in addons.KINDS[kind]) + " files.")
+    if len(addons.listing(kind)) >= 30:
+        raise HTTPException(400, "That's 30 files already. Delete one you no longer use.")
+    d = addons.folder(kind)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp, size, cap = d / (name + ".part"), 0, addons.MAX_MB[kind] * 1024 * 1024
+    try:
+        with tmp.open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > cap:
+                    raise HTTPException(413, f"That file is too big. The limit is {addons.MAX_MB[kind]} MB.")
+                f.write(chunk)
+
+        def readable(p):
+            what = "a:0" if kind == "music" else "v:0"
+            out = media.run(["ffprobe", "-v", "error", "-select_streams", what, "-show_entries", "stream=codec_type",
+                             "-of", "json", str(p)])
+            return bool((json.loads(out).get("streams") or []))
+        try:
+            ok = await run_in_threadpool(readable, tmp)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if not ok:
+            raise HTTPException(400, "That file couldn't be read as " + ("sound." if kind == "music" else "a picture."))
+        tmp.replace(d / name)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"file": name, **studio_list()}
+
+
+@app.get("/api/studio/{kind}/{name}")
+def studio_file(kind: str, name: str):
+    if kind not in addons.KINDS:
+        raise HTTPException(404)
+    f = addons.path(kind, name)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=300"})
+
+
+@app.delete("/api/studio/{kind}/{name}")
+def studio_delete(kind: str, name: str):
+    if kind not in addons.KINDS or not addons.delete(kind, name):
+        raise HTTPException(404)
+    return studio_list()
+
+
+# ---------------------------------------------------------------- the watermark
+def _wm_public() -> dict:
+    w = creators.watermark()
+    return {"has": bool(w), "pos": w.get("pos", "br"), "size": w.get("size", "s"), "opacity": w.get("opacity", 70)}
+
+
+@app.get("/api/watermark")
+def watermark_get():
+    return _wm_public()
+
+
+@app.post("/api/watermark")
+async def watermark_upload(file: UploadFile = File(...)):
+    """One picture, put on every clip that has no campaign logo of its own."""
+    _throttle("logo:" + ctx.uid(), 20, 600)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in creators.WM_TYPES:
+        raise HTTPException(400, "Upload a PNG, JPG or WebP picture. A PNG with a see-through background looks best.")
+    d = config.user_dir(ctx.uid()) / "watermark"
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / ("upload.part" + ext)
+    size = 0
+    try:
+        with tmp.open("wb") as f:
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > 5 * 1024 * 1024:
+                    raise HTTPException(413, "That picture is too big. The limit is 5 MB.")
+                f.write(chunk)
+
+        def picture(path):
+            out = media.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                             "-of", "json", str(path)])
+            st = (json.loads(out).get("streams") or [{}])[0]
+            return int(st.get("width") or 0) and int(st.get("height") or 0)
+        try:
+            ok = await run_in_threadpool(picture, tmp)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if not ok:
+            raise HTTPException(400, "That file couldn't be read as a picture.")
+        tmp.replace(d / f"watermark{ext}")
+    finally:
+        tmp.unlink(missing_ok=True)
+    creators.set_watermark(f"watermark{ext}")
+    return _wm_public()
+
+
+@app.put("/api/watermark")
+def watermark_set(body: dict = Body(...)):
+    try:
+        creators.set_watermark(None, body.get("pos"), body.get("size"), body.get("opacity"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return _wm_public()
+
+
+@app.delete("/api/watermark")
+def watermark_remove():
+    creators.set_watermark("")
+    return _wm_public()
+
+
+@app.get("/api/watermark/file")
+def watermark_image():
+    f = creators.watermark_file()
+    if not f:
+        raise HTTPException(404)
+    kinds = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+    return FileResponse(f, media_type=kinds.get(f.suffix.lower(), "application/octet-stream"), headers={"Cache-Control": "private, no-cache"})
+
+
 @app.get("/api/creators")
 def list_creators():
     return _creator_rows()
@@ -2173,6 +2373,21 @@ def clip_now(jid: str, body: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/live/{jid}/mark")
+def mark_moment(jid: str, body: dict = Body(default={})):
+    s = live.mine(jid)
+    if not s or s.ended:
+        raise HTTPException(404, "This recording has already ended")
+    _throttle("clipnow:" + ctx.uid(), 6, 60, "Give it a moment: your last clips are still being made.")
+    if len(s.manual) >= 3:
+        raise HTTPException(429, "Give it a moment: your last clips are still being made.")
+    try:
+        at = s.mark(max(5, min(120, float(body.get("before", 25)))), max(0, min(60, float(body.get("after", 10)))))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "at": at}
+
+
 # ================================================================ AI usage
 @app.get("/api/usage")
 def ai_usage():
@@ -2182,7 +2397,7 @@ def ai_usage():
 # ---------------------------------------------------------------- the AI key and model, set from the dashboard
 # Only the owner (or an admin, when accounts are on) reaches these. The key is never sent back to the page.
 def _ai_error(e) -> str:
-    return safe.friendly(e, 300).replace(ai.key() or "\0", "<key>")
+    return ai.scrub(safe.friendly(e, 300))
 
 
 @app.get("/api/ai")
@@ -2197,7 +2412,8 @@ def ai_put(request: Request, body: dict = Body(...)):
     k = body.get("key")
     try:
         out = ai.save(body.get("provider"), body.get("models"), body.get("base_url") or "",
-                      None if k is None or (isinstance(k, str) and not k.strip() and not body.get("remove_key")) else str(k))
+                      None if k is None or (isinstance(k, str) and not k.strip() and not body.get("remove_key")) else str(k),
+                      body.get("extra_keys"))
     except (ValueError, TypeError) as e:
         raise HTTPException(400, str(e))
     usage.forget_all()
@@ -2590,7 +2806,13 @@ def _wait_for_port(seconds: int = 40):
 def main():
     if os.environ.pop("PEAKCUT_RESTARTING", ""):
         _wait_for_port()
-    print(f"\n  PeakCut is running:  {config.PUBLIC_URL}\n")
+    logs.setup()
+    logs.get("server").info("PeakCut started: version %s, Python %s, data folder %s", (updates.RUNNING or "unknown")[:7], sys.version.split()[0], config.DATA_DIR)
+    if not media.js_runtimes():
+        logs.get("server").warning(media.JS_HELP)
+        print("\n  " + media.JS_HELP, flush=True)
+    print(f"\n  PeakCut is running:  {config.PUBLIC_URL}")
+    print(f"  What happens, and what fails, is written to {getattr(logs.logging.getLogger('peakcut'), 'log_file', 'the console')}\n", flush=True)
     if not config.ACCOUNTS and (config.HTTPS or config.HOST not in ("127.0.0.1", "localhost", "::1")):
         print("  Sign-in is off, so anyone who can reach this address can use PeakCut and its AI key.\n"
               "  On a server other people can reach, set PEAKCUT_ACCOUNTS=1 in .env.\n", flush=True)
@@ -2604,9 +2826,31 @@ def main():
                     reload_dirs=[str(config.ROOT / "studio")], reload_includes=["*.py"],
                     proxy_headers=_trust_proxy(), forwarded_allow_ips=list(_PROXY_CIDRS), **tls)
         return
-    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning", backlog=4096,
+    # a page left open in the browser holds its connection: a limit, so stopping never waits for it for ever
+    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning", backlog=4096, timeout_graceful_shutdown=3,
                 proxy_headers=_trust_proxy(), forwarded_allow_ips=list(_PROXY_CIDRS), **tls)
 
 
+def _exit_now():
+    """PeakCut was asked to stop (Ctrl+C, or the window closed). The video and recording workers run in the background
+    and Python would wait for every one of them, a video being made included, so that Ctrl+C seemed to do nothing.
+    Whatever was being made is picked up again, or marked for a retry, the next time PeakCut starts."""
+    print("\n  PeakCut is stopping.\n", flush=True)
+    try:
+        db.engine.dispose()
+    except Exception:  # noqa: BLE001
+        pass
+    for h in logs.logging.getLogger("peakcut").handlers:
+        try:
+            h.flush()
+        except Exception:  # noqa: BLE001
+            pass
+    sys.stdout.flush()
+    os._exit(0)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        _exit_now()

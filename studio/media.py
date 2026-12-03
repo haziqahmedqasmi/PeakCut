@@ -1,14 +1,16 @@
 """Getting video in: link download, probing, audio extraction, loudness."""
 import json
 import re
+import shutil
 import subprocess
+import sysconfig
 import time
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-from . import config
+from . import config, logs
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -124,23 +126,56 @@ def run(cmd, cwd=None, timeout=3600):
     return p.stdout
 
 
+log = logs.get("media")
+
+
 class _Quiet:
+    """Nothing on the screen, but what yt-dlp warns about or fails on is written to the log file."""
     def debug(self, m): pass
     def info(self, m): pass
-    def warning(self, m): pass
-    def error(self, m): pass
+    def warning(self, m): log.warning("yt-dlp: %s", str(m)[:400])
+    def error(self, m): log.error("yt-dlp: %s", str(m)[:400])
+
+
+JS_RUNTIMES = ("deno", "node", "bun", "quickjs")
+
+
+def js_runtimes() -> dict:
+    """The JavaScript programs on this computer that yt-dlp can use. YouTube hides its video addresses behind a small
+    puzzle written in JavaScript; without one of these, YouTube still answers but slows each download to a crawl (and
+    may leave out the sharpest formats). yt-dlp only looks for Deno by default, so every one found is switched on."""
+    return {name: {} for name in JS_RUNTIMES if _find_runtime(name)}
+
+
+def _find_runtime(name: str):
+    """Where a runtime is: on the PATH, or in this Python's own scripts folder (where `pip install deno` puts it, so
+    it is found even when the virtual environment was not activated)."""
+    return shutil.which(name) or shutil.which(name, path=sysconfig.get_path("scripts"))
+
+
+JS_HELP = ("YouTube downloads will be very slow or fail: this computer has no JavaScript runtime for them. Install one, then "
+           "close PeakCut and start it from a new window. Windows: winget install DenoLand.Deno   (or Node.js: "
+           "winget install OpenJS.NodeJS.LTS). Mac: brew install deno. Linux: see https://deno.com")
 
 
 def _ydl(opts):
     import yt_dlp
+    found = js_runtimes()
     # a channel or playlist link is answered as "a list" straight away, never walked video by video
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
-                             "concurrent_fragment_downloads": 4, **opts})
+                             "concurrent_fragment_downloads": 4, **({"js_runtimes": found} if found else {}), **opts})
 
 
-def _video_format(height):
-    return f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]/b"
+def _video_format(height, hls=False):
+    base = f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]/b"
+    if hls:
+        # Cutting a part out of YouTube's separate DASH video and audio files makes ffmpeg stall or fail ("could not
+        # seek", "partial file"). The same streams as HLS (m3u8) are cut into pieces that ffmpeg can jump straight to,
+        # so a part comes down in seconds. The ordinary choice stays as the fallback.
+        return (f"bv*[protocol^=m3u8][height<={height}][vcodec^=avc1]+ba[protocol^=m3u8]/"
+                f"bv*[protocol^=m3u8][height<={height}]+ba[protocol^=m3u8]/{base}")
+    return base
 
 
 def _biggest(job_dir: Path, stem: str) -> Path:
@@ -343,7 +378,11 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     exact=True the cut is made at exactly `start` instead (slower), for when there is nothing to match against."""
     from yt_dlp.utils import download_range_func
     out_dir.mkdir(parents=True, exist_ok=True)
-    opts = {"format": _video_format(height), "merge_output_format": "mp4", "outtmpl": str(out_dir / (stem + ".%(ext)s")),
+    if height > 1080 and is_youtube(url) and not js_runtimes():
+        log.warning("No JavaScript runtime: asking YouTube for %s at 1080p instead of %sp, as 4K comes down far too slowly", stem, height)
+        height = 1080
+    opts = {"format": _video_format(height, hls=is_youtube(url)), "merge_output_format": "mp4",
+            "outtmpl": str(out_dir / (stem + ".%(ext)s")),
             "download_ranges": download_range_func(None, [(max(0.0, start), end)])}
     if exact:
         opts["force_keyframes_at_cuts"] = True
@@ -351,7 +390,10 @@ def download_section(url: str, out_dir: Path, stem: str, start: float, end: floa
     def work(x):
         with _ydl({**opts, **x}) as ydl:
             ydl.download([url])
+    began = time.time()
+    log.info("Downloading %s (%.0f s to %.0f s) as %s", url, start, end, stem)
     _yt(url, work)
+    log.info("Downloaded %s in %.0f s", stem, time.time() - began)
     return _biggest(out_dir, stem)
 
 

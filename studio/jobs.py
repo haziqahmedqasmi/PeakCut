@@ -12,7 +12,10 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import addons, ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, logs, media, quality, render, roman, safe, templates, transcribe, usage
+
+log = logs.get("jobs")
+_step: dict = {}          # (video, clip) -> what that clip is doing right now, for the log when one is stopped
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -226,6 +229,10 @@ def _set(job, **kw):
     kw.pop("_final", None)
     with _lock:
         job.update(kw)
+    if kw.get("stage"):
+        log.info("Video %s: %s", job.get("id"), kw["stage"])        # a timeline of what each video went through
+    if kw.get("status") == "error" and kw.get("error"):
+        log.warning("Video %s stopped: %s", job.get("id"), kw["error"])
     save(job)
 
 
@@ -295,7 +302,7 @@ def _load_file(f: Path, uid: str):
                 c["status"] = "queued"  # a single clip being re-made: jobs.start() makes it again
                 job.setdefault("remake", []).append(c["id"])
             else:
-                c.update(status="error", error="Interrupted by a restart. Open it and press Save and re-make.")
+                c.update(status="error", error="Interrupted by a restart. Open it and press Make again.")
     _jobs[job["id"]] = job
     _by_user.setdefault(uid, {})[job["id"]] = job
 
@@ -416,7 +423,7 @@ def _live_worker():
         try:
             fn()
         except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            log.exception("A background task failed")
 
 
 def delete(jid):
@@ -554,6 +561,10 @@ def request_render(jid, cid, changes: dict):
         new["template"] = ""
     if "hashtags" in changes:
         new["hashtags"] = _tags(changes["hashtags"])
+    if "music" in changes:                           # the Studio part: a track and pictures on the clip
+        new["music"] = addons.clean_music(changes["music"])
+    if "pictures" in changes:
+        new["pictures"] = addons.clean_pictures(changes["pictures"])
     if new.get("style") not in render.STYLES:
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.LAYOUTS:
@@ -833,11 +844,26 @@ def render_one(job, clip, words):
         who = creators.get(job["creator"]) if job.get("creator") else None
         if who or job.get("campaign"):   # its campaign's hashtags first, the campaign's logo and small text on the video
             clip["hashtags"] = creators.with_tags(who, clip.get("hashtags"), job.get("campaign"))
-        extras = creators.clip_extras(who, job.get("campaign")) if (who or job.get("campaign")) else None
+        try:
+            extras = creators.clip_extras(who, job.get("campaign")) or None
+        except ctx.NoUser:             # no account in this context: nothing of an account's goes on the video
+            extras = None
         if isinstance(clip.get("look"), dict) and clip["look"].get("cam"):       # a style with the streamer's cam
             box = clip["look"].get("cam_src") or _cam_box(job, who, src)          # drawn on the style, else found
             if box:
                 extras = {**(extras or {}), "cam": box}
+        try:
+            parts = addons.render_parts(clip)
+        except ctx.NoUser:
+            parts = {}
+        if parts:
+            extras = {**(extras or {}), **parts}
+        if local.get("facecam"):          # the streamer may have stepped away: an empty chair is not worth a quarter of the picture
+            if facecam.occupied(src, local["facecam"], start=local["start"], length=local["end"] - local["start"]):
+                clip.pop("cam_hidden", None)
+            else:
+                local.pop("facecam")
+                clip["cam_hidden"] = True
         need, got_h = int((job.get("options") or {}).get("quality") or 1080), int(job.get("height") or 0)
         clip["soft"] = bool(got_h and need > 1080 and got_h < need / 2)     # e.g. a 720p video with a zoomed-in cam
         out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"], extras=extras)
@@ -852,8 +878,9 @@ def render_one(job, clip, words):
                 try:
                     fn(job, clip)
                 except Exception:  # noqa: BLE001
-                    traceback.print_exc()
+                    log.exception("A background task failed")
     except Exception as e:  # noqa: BLE001
+        log.exception("Clip %s of video %s could not be made", clip.get("id"), job.get("id"))     # the full error, in data/logs/peakcut.log
         clip.update(status="error", error=safe.friendly(e, 400))
         creators.log(job["creator"], f"Clip failed: {safe.friendly(e, 200)}")
     save(job)
@@ -867,7 +894,7 @@ def _wait_for_clips(job, futures, began, workers):
     freezes) used to keep the whole video "in progress", and no other clip could be re-made. Now it is marked as
     failed after CLIP_MINUTES and the video finishes with the clips that did work."""
     left, given_up = list(futures), 0
-    late = "This clip took too long and was stopped. Open it and press Save and re-make to try again."
+    late = "This clip took too long and was stopped. Open it and press Make again to try again."
     while left:
         still = []
         for f, clip in left:
@@ -877,6 +904,8 @@ def _wait_for_clips(job, futures, began, workers):
             t = began.get(clip["id"])
             if (t and time.time() - t > CLIP_MINUTES * 60) or (not t and given_up >= workers):
                 given_up += 1
+                log.warning("Clip %s of video %s was stopped after %g minutes; the last thing it was doing: %s", clip.get("id"), job.get("id"),
+                            CLIP_MINUTES, _step.get((job.get("id"), clip.get("id")), "never started (waiting for a free worker)"))
                 clip.update(status="error", error=late)
                 creators.log(job["creator"], f"Clip stopped after {CLIP_MINUTES:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
                 save(job)
@@ -1070,7 +1099,7 @@ def _housekeeping_loop():
                 print(f"[PeakCut] housekeeping freed {got['bytes'] / 1e9:.1f} GB: {got['videos']} finished videos, "
                       f"{got['recordings']} old recordings", flush=True)
         except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            log.exception("A background task failed")
         time.sleep(6 * 3600)
 
 
@@ -1148,9 +1177,11 @@ def _fetch_piece_once(job, clip, full_audio):
         clip["start"], clip["end"] = max(clip["start"], clip["src_offset"]), min(clip["end"], clip["src_end"])
         job.setdefault("width", meta["width"])
         job.setdefault("height", meta["height"])
-    except media.YouTubeBlocked:
+    except media.YouTubeBlocked as e:
+        log.warning("YouTube refused the part for clip %s of video %s: %s", clip.get("id"), job.get("id"), e)
         clip.update(status="error", error="YouTube didn't send this part of the video just now. Press Try again in a few minutes.")
     except Exception as e:  # noqa: BLE001
+        log.exception("Could not fetch the part for clip %s of video %s", clip.get("id"), job.get("id"))
         clip.update(status="error", error=f"Could not fetch this part of the video: {safe.friendly(e, 250)}")
 
 
@@ -1304,8 +1335,12 @@ def _run_job(job):
 
     def make(clip, words_now):
         began[clip["id"]] = time.time()
+        log.info("Clip %s of video %s: started", clip["id"], job["id"])
+        _step[(job["id"], clip["id"])] = "getting the whole video or its part"
         if src["type"] == "url" and (pieces or not whole_video()):
             _fetch_piece(job, clip, audio)
+            log.info("Clip %s of video %s: its part of the video is %s", clip["id"], job["id"], "not available" if clip["status"] == "error" else "downloaded")
+        _step[(job["id"], clip["id"])] = "writing the words with the speech model"
         if clip["status"] != "error" and clip.get("captions", True) and yt_model:
             # The clip was found with YouTube's transcript. What is shown on screen comes from our own model,
             # run on just this clip: full punctuation, nothing blanked out, timings to the word.
@@ -1319,7 +1354,10 @@ def _run_job(job):
                 exact[clip["id"]] = (a0 / 16000, b0 / 16000, tw)
                 words_now = tw
         if clip["status"] != "error":
+            log.info("Clip %s of video %s: making the clip", clip["id"], job["id"])
+            _step[(job["id"], clip["id"])] = "rendering with ffmpeg"
             render_one(job, clip, words_now)
+            log.info("Clip %s of video %s: finished (%s) after %.0f s", clip["id"], job["id"], clip.get("status"), time.time() - began[clip["id"]])
 
     cpus = os.cpu_count() or 4
     # clips are made side by side: most of a clip's time is waiting (its piece downloading, the AI listening), not CPU.
@@ -1499,7 +1537,7 @@ def _run_job(job):
     try:
         slim(job, audio)                 # only the clips are kept from here on (only with PEAKCUT_TIDY=1)
     except Exception:  # noqa: BLE001 - the video is done either way; housekeeping tries again later
-        traceback.print_exc()
+        log.exception("A background task failed")
     del audio
 
 
@@ -1510,7 +1548,7 @@ def _worker(quick_only=False):
             try:
                 a()
             except Exception:  # noqa: BLE001
-                traceback.print_exc()
+                log.exception("A background task failed")
             continue
         job = _jobs.get(a)
         if not job:
@@ -1544,6 +1582,7 @@ def _worker(quick_only=False):
                     c.update(status="dropped", error=None)        # not made: gone, not shown as a failed clip
             _set(job, status="error", error=CANCELLED, stage="Cancelled", _final=True)
         except Exception as e:  # noqa: BLE001
+            log.exception("Video %s stopped", job.get("id"))
             (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
             if kind == "job":
                 for c in job["clips"]:

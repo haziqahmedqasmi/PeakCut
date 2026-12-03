@@ -111,7 +111,16 @@ def main() -> int:
                 ("live recording gets past the opening ad, and says when it is stuck", ["tests/test_live_recovery.py"]),
                 ("updating from an older PeakCut: everything is still there", ["tests/test_upgrade.py"]),
                 ("the app icon and the updated message", ["tests/test_app_icon.py"]),
-                ("no working AI key, no clipping", ["tests/test_need_key.py"])]
+                ("no working AI key, no clipping", ["tests/test_need_key.py"]),
+                ("secrets kept locked in their files", ["tests/test_vault.py"]),
+                ("video cards: tried first, left out when they fail", ["tests/test_encoders.py"]),
+                ("YouTube downloads: JavaScript runtime found and used", ["tests/test_js_runtime.py"]),
+                ("the log: plain, JSON, tracebacks", ["tests/test_logs.py"]),
+                ("Ctrl+C stops PeakCut; a failed clip is written to the log file", ["tests/test_shutdown.py"]),
+                ("posting: side by side, refusals, waiting and trying again", ["tests/test_posting.py"]),
+                ("mark a moment, empty webcam, several AI keys, watermark", ["tests/test_features.py"]),
+                ("Studio: music and pictures on a clip", ["tests/test_studio.py"]),
+                ("Studio on a live clip, made again with and without", ["tests/test_studio_live.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")

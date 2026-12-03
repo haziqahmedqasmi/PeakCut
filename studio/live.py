@@ -997,6 +997,16 @@ class Session:
             raise ValueError("Nothing has been recorded yet.")
         self.manual.append({"start": max(0.0, end - seconds), "end": end})
 
+    def mark(self, before=25.0, after=10.0):
+        """A moment the person marked: a clip from a little before it to a little after it."""
+        now = self.samples / SR
+        if self.seg_clock and self.seg_clock < now:
+            now = self.seg_clock
+        if now < 5:
+            raise ValueError("Nothing has been recorded yet.")
+        self.manual.append({"start": max(0.0, now - before), "end": now + after, "why": "Marked by you"})
+        return round(now, 1)
+
     def _save_state(self):
         with self.lock:
             self.job["live_state"] = {"part": self.part, "part_starts": {str(k): list(v) for k, v in self.part_starts.items()},
