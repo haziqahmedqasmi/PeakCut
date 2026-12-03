@@ -51,7 +51,7 @@ PROVIDERS = {
     "custom": ("Custom (OpenAI-compatible)", "", "openai", "", ""),
 }
 ALIASES = {"google": "gemini", "grok": "xai", "claude": "anthropic", "local": "ollama"}
-NO_KEY = {"ollama", "lmstudio", "custom"}       # a model running on your own machine needs no key
+NO_KEY = {"ollama", "lmstudio", "custom"}       # local services, and custom: a key is optional, not required
 
 # ---------------------------------------------------------------- the settings in use
 _lock = threading.Lock()

@@ -25,8 +25,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, templates, transcribe, usage)
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, gameid, jobs, live, media, posting,
+               profiles, render, safe, templates, thumbs, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
 
@@ -943,8 +943,11 @@ def link_preview(request: Request, url: str = ""):
         raise HTTPException(422, "Couldn't open that video. Check the link is public and complete.")
 
 
-def _need_ai():
-    """No working AI key, no clipping."""
+def _need_ai(visual_ok=False):
+    """No working AI key, no clipping. A file can still be watched on this machine, so a visual-only
+    job is allowed without one; the picture pass needs no key and no paid service."""
+    if visual_ok:
+        return
     try:
         brain.require_ai()
     except ValueError as e:
@@ -1001,18 +1004,18 @@ def _upload_name(raw) -> tuple:
 @app.post("/api/upload")
 def create_from_file(file: UploadFile = File(...), options: str = Form("{}"), creator: str = Form("")):
     _need_verified()
-    _need_ai()
+    try:
+        opts = json.loads(options)
+        opts = opts if isinstance(opts, dict) else {}
+    except ValueError:
+        opts = {}
+    _need_ai(visual_ok=bool(opts.get("visual", True)))
     _job_slots()
     name, ext = _upload_name(file.filename)
     if ext not in VIDEO_TYPES:
         raise HTTPException(400, "Upload a video file (mp4, mov, mkv or webm).")
     if creator and not creators.get(creator):
         raise HTTPException(404, "No such streamer")
-    try:
-        opts = json.loads(options)
-        opts = opts if isinstance(opts, dict) else {}
-    except ValueError:
-        opts = {}
     updir = config.TMP_DIR / "uploads"
     updir.mkdir(exist_ok=True)
     tmp = updir / f"{os.urandom(8).hex()}{ext}"
@@ -1104,7 +1107,8 @@ def upload_start(body: dict = Body(...)):
     _need_verified()
     _job_slots()
     _quota()
-    _need_ai()                                   # no working AI key, no clipping
+    opts = body.get("options") if isinstance(body.get("options"), dict) else {}
+    _need_ai(visual_ok=bool(opts.get("visual", True)))
     _throttle("upstart:" + ctx.uid(), 30, 600)
     name, ext = _upload_name(body.get("name"))
     if ext not in VIDEO_TYPES:
@@ -1119,7 +1123,6 @@ def upload_start(body: dict = Body(...)):
     creator = str(body.get("creator") or "")
     if creator and not creators.get(creator):
         raise HTTPException(404, "No such streamer")
-    opts = body.get("options") if isinstance(body.get("options"), dict) else {}
     try:
         jobs.clean_options(opts)                 # refused now rather than after the whole file has been sent
     except (ValueError, TypeError):
@@ -1304,6 +1307,99 @@ def clip_write(jid: str, cid: str):
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(503, str(e))
+
+
+@app.post("/api/jobs/{jid}/thumbs")
+def make_thumbs(jid: str, body: dict = Body(default={})):
+    """Make 3-5 thumbnail choices from the video's own strongest moments, wide and vertical.
+    Nothing is saved over an existing cover here: the person compares them and chooses separately."""
+    job = _job_or_404(jid)
+    _throttle("thumbs:" + ctx.uid(), 30, 600, "That's a lot of thumbnail tries in a short time. Wait a few minutes.")
+    cid = str(body.get("clip") or "")
+    clip = next((c for c in job["clips"] if c["id"] == cid), None) if cid else None
+    if cid and not clip:
+        raise HTTPException(404, "No such clip")
+    source = job.get("source_path") or (job.get("source") or {}).get("path") or ""
+    duration = float(job.get("duration") or 0)
+    if not source or not Path(source).is_file() or duration <= 0:
+        raise HTTPException(400, "The video is no longer on this computer. Upload it again to make thumbnails.")
+    try:
+        count = max(3, min(5, int(body.get("count") or 4)))
+    except (TypeError, ValueError):
+        count = 4
+    title = (clip or {}).get("title") or (clip or {}).get("hook") or job.get("title") or ""
+    seen = job.get("analysis") or {}
+    game = seen.get("game") or job.get("game") or ""
+    made = thumbs.build(source, Path(job["dir"]) / "clips", duration, seen.get("events") or [], title, game,
+                        clip=clip, count=count)
+    if not made:
+        raise HTTPException(400, "No frame could be read from this video for a thumbnail.")
+    if clip:
+        clip["thumb_options"] = made
+    else:
+        job["thumbs"] = made
+    jobs.save(job)
+    return {"clip": cid, "thumbs": made}
+
+
+@app.put("/api/jobs/{jid}/clips/{cid}/thumb")
+def choose_clip_thumb(jid: str, cid: str, body: dict = Body(...)):
+    """Save the thumbnail the person picked. This is the only place a clip's picture changes, and it is never
+    used to publish or replace anything on a platform."""
+    job, clip = _clip_or_404(jid, cid)
+    name = str(body.get("file") or "")
+    allowed = {t["file"] for t in (clip.get("thumb_options") or job.get("thumbs") or [])}
+    if name and name not in allowed:
+        raise HTTPException(400, "That thumbnail was not made for this video.")
+    if clip.get("thumb") and clip.get("thumb") != name:
+        clip.setdefault("thumb_history", []).append(clip["thumb"])
+    clip["thumb_history"] = (clip.get("thumb_history") or [])[-10:]
+    if name:
+        clip["thumb"] = name
+    else:
+        clip.pop("thumb", None)
+    jobs.save(job)
+    return jobs.public(job)
+
+
+@app.put("/api/jobs/{jid}/thumb")
+def choose_job_thumb(jid: str, body: dict = Body(...)):
+    """The long video's own thumbnail choice. It is stored, not uploaded anywhere."""
+    job = _job_or_404(jid)
+    name = str(body.get("file") or "")
+    allowed = {t["file"] for t in job.get("thumbs") or []}
+    if name and name not in allowed:
+        raise HTTPException(400, "That thumbnail was not made for this video.")
+    if job.get("thumb_choice") and job.get("thumb_choice") != name:
+        job.setdefault("thumb_history", []).append(job["thumb_choice"])
+    job["thumb_history"] = (job.get("thumb_history") or [])[-10:]
+    if name:
+        job["thumb_choice"] = name
+    else:
+        job.pop("thumb_choice", None)
+    jobs.save(job)
+    return jobs.public(job)
+
+
+@app.put("/api/jobs/{jid}/game")
+def set_job_game(jid: str, body: dict = Body(...)):
+    """The game read from a title or a picture can be wrong. The person's correction wins and is marked as
+    such, so future sessions do not present a guess as fact."""
+    job = _job_or_404(jid)
+    _throttle("setgame:" + ctx.uid(), 60, 600)
+    raw = str(body.get("game") or "").strip()
+    name = gameid.known(raw) or gameid.clean_name(raw)
+    if not name and raw:
+        raise HTTPException(400, "Type the game's name, or leave it empty.")
+    job["game"] = name
+    job["game_source"] = "manual"
+    job["game_confidence"] = 1.0 if name else 0.0
+    job["game_evidence"] = ["set by hand"] if name else ["cleared by hand"]
+    seen = job.get("analysis") if isinstance(job.get("analysis"), dict) else {}
+    seen.update(game=name, confidence=job["game_confidence"], evidence=job["game_evidence"], source="manual")
+    job["analysis"] = seen
+    jobs.save(job)
+    return jobs.public(job)
 
 
 @app.patch("/api/jobs/{jid}/clips/{cid}")

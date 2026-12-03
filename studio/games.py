@@ -35,7 +35,11 @@ GAMES: list[tuple[str, list[str], list[str]]] = [
     ("Helldivers 2", ["helldivers 2", "helldivers2"], ["Helldivers2", "StarshipTroopers", "CoOp"]),
     ("Cyberpunk 2077", ["cyberpunk 2077", "cyberpunk"], ["Cyberpunk2077", "NightCity"]),
     ("Starfield", ["starfield"], ["Starfield", "Bethesda"]),
-    ("Black Myth Wukong", ["black myth", "wukong"], ["BlackMythWukong", "ActionRPG"]),
+    ("Black Myth Wukong", ["black myth", "black myth wukong", "wukong"], ["BlackMythWukong", "ActionRPG", "Wukong"]),
+    ("Sekiro: Shadows Die Twice", ["sekiro", "sekiro shadows die twice", "shadows die twice"],
+     ["Sekiro", "SekiroShadowsDieTwice", "FromSoftware"]),
+    ("Phantom Blade Zero", ["phantom blade zero", "phantom blade"], ["PhantomBladeZero", "PhantomBlade", "ActionRPG"]),
+    ("BGMI", ["bgmi", "battlegrounds mobile india"], ["BGMI", "BGMIClips", "PUBGMobile"]),
     ("Marvel Rivals", ["marvel rivals"], ["MarvelRivals", "Heroes"]),
     ("Overwatch 2", ["overwatch 2", "overwatch"], ["Overwatch2", "OW2", "Blizzard"]),
     ("ARK", ["ark: survival", "ark survival"], ["ARK", "Survival"]),
@@ -44,6 +48,8 @@ GAMES: list[tuple[str, list[str], list[str]]] = [
     ("Apex Legends", ["apex legends"], ["ApexLegends", "EApex"]),
     ("PUBG", ["pubg", "playerunknown"], ["PUBG", "BattleRoyale"]),
     ("Grand Theft Auto: San Andreas", ["grand theft auto san andreas", "gta sa"], ["GTA", "SanAndreas"]),
+    # no version named: still a GTA stream, with tags that do not claim a version
+    ("Grand Theft Auto", ["grand theft auto"], ["GTA", "RockstarGames"]),
 ]
 
 # for a stream whose game nobody can name
@@ -83,7 +89,7 @@ def name_of(game: str | None) -> str:
     for name, aliases, _tags in GAMES:
         if g == _norm(name) or g in {_norm(a) for a in aliases}:
             return name
-    return str(game)[:40]
+    return str(game)[:60]
 
 
 def tags_of(game: str | None) -> list[str]:

@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, facecam, fetch_model, gameplay, gameid, games, hashtags, highlights, load, media, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -108,9 +108,12 @@ _by_user: dict = {}                       # user -> {job id: job}: listing one p
 _lock = threading.RLock()
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
-DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
+DEFAULTS = {"max_clips": 5, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
             "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
             "lang": "en",        # lang: the language spoken
+            "visual": True,      # watch the picture, so silent gameplay still gets clips
+            "visual_ai": True,   # one optional vision call to name the game and label the moments
+            "game": "",          # the game the person typed for this video, if detection is not trusted
             "template": "", "cap_lang": ""}   # cap_lang: the captions' language ("" is the language spoken)
 
 
@@ -121,13 +124,16 @@ def clean_options(options) -> dict:
     """Only known settings, each inside its allowed range. Raises ValueError on nonsense."""
     out = {}
     for k, v in (options if isinstance(options, dict) else {}).items():
-        if k == "captions":
+        if k in ("captions", "visual", "visual_ai"):
             if not isinstance(v, bool):
-                raise ValueError("Captions must be on or off.")
+                raise ValueError(f"{'Captions' if k == 'captions' else 'Watch the picture' if k == 'visual' else 'The AI naming the game'} must be on or off.")
             out[k] = v
             continue
         if k in ("hook_text", "description_text"):     # kept even when empty: it clears the creator's own text for this video
             out[k] = creators.clean_hook(v) if k == "hook_text" else creators.clean_description(v)
+            continue
+        if k == "game":                                # optional: a name PeakCut has not heard of is still allowed
+            out[k] = gameid.clean_name(v)
             continue
         if k not in DEFAULTS or v in ("", None):
             continue
@@ -748,7 +754,8 @@ def render_one(job, clip, words):
             raise RuntimeError("The original video is no longer kept, so this clip can't be made again. Add the video again to get new clips from it.")
         if not clip.get("src"):
             clip["end"] = min(clip["end"], job["duration"])
-        if not clip.get("heard") and not clip.get("version") and not clip.get("listen_error") and can_listen():
+        if (not clip.get("heard") and not clip.get("version") and not clip.get("listen_error")
+                and not clip.get("visual") and can_listen()):
             try:                         # the first time only: a clip someone has re-trimmed keeps their cut
                 usage.set_context(job.get("creator"), job.get("title") or "")
                 _listen(job, clip, src, off, words)
@@ -1193,12 +1200,19 @@ def _run_job(job):
     src = job["source"]
     # Which game this is: what the creator set, or what the title says. It decides the extra rules the AI
     # reads and the tags every post carries.
-    game = job.get("game") or ""
-    if not game and job.get("creator"):
+    video_game = str(o.get("game") or "").strip()
+    game = video_game or job.get("game") or ""
+    creator_game = ""
+    if job.get("creator"):
         try:
-            game = (creators.get(job["creator"]) or {}).get("game") or ""
+            creator_game = (creators.get(job["creator"]) or {}).get("game") or ""
         except Exception:  # noqa: BLE001
-            game = ""
+            creator_game = ""
+    if video_game:
+        game = gameid.known(video_game) or games.name_of(video_game)
+        job.update(game=game, game_source="video", game_confidence=1.0, game_evidence=["set for this video"])
+    if not game:
+        game = creator_game
     if not game:
         game = games.detect(job["title"], src.get("name"))[0] or ""
     if game and job.get("game") != game:
@@ -1276,6 +1290,57 @@ def _run_job(job):
     hi = min(len(audio), int(o["range_end"] * 16000)) if o["range_end"] else len(audio)
     span = (hi - lo) / 16000
     db = media.loudness_per_second(audio[lo:hi])
+
+    # Watch the gameplay itself, not only the words. This is what makes a silent boss fight clip-able: bursts of
+    # action, flashes and results screens are found in the picture, sharp impacts in the sound. It runs only when
+    # the whole video is on this machine (an upload or a recording); a long link fetched in pieces is left as it was.
+    visual, vclips = {"ok": False, "events": []}, []
+    total = job["duration"] or span
+    if src["type"] == "url" and not pieces:
+        # a short link is downloaded whole in the background already. Give it a short grace period rather than
+        # holding up the transcript for a long download; if it isn't ready, the words still make the video.
+        try:
+            whole = video.result(timeout=5)
+            if whole:
+                job["source_path"] = str(whole)
+        except TimeoutError:
+            notes.append("The video was still downloading, so this pass used the words only.")
+        except Exception as e:  # noqa: BLE001 - the download is retried later, and words still work
+            notes.append(f"Video download failed once ({str(e)[-80:]})")
+    if o.get("visual", True):
+        _set(job, stage="Watching the gameplay", progress=max(job["progress"], 0.05))
+        try:
+            visual = gameplay.analyze(job, job.get("source_path"), total, audio, lo, hi, notes.append,
+                                      creator_game=creator_game, chosen_game=video_game)
+        except Exception as e:  # noqa: BLE001 - the video is still made from the words
+            visual = {"ok": False, "events": [], "note": safe.friendly(e, 160)}
+            notes.append(f"Gameplay: the picture could not be watched ({str(e)[-100:]})")
+        guess = (visual.get("game") or {}) if isinstance(visual.get("game"), dict) else {}
+        if guess.get("name"):
+            if not game or gameid.same(game, guess["name"]) or guess.get("source") == "video":
+                game = guess["name"]
+                job["game"] = game
+            elif guess.get("source") == "vision" and float(guess.get("confidence", 0)) >= 0.75:
+                game = guess["name"]          # the frames are surer than a title that names another game
+                job["game"] = game
+            job["game_source"] = guess.get("source") or job.get("game_source") or ""
+            job["game_confidence"] = round(float(guess.get("confidence", 0)), 2)
+            job["game_evidence"] = [str(x)[:120] for x in (guess.get("evidence") or [])][:4]
+        if visual.get("ok"):
+            vclips = gameplay.clips(job, visual, total, game)
+            job["analysis"] = {
+                "game": (guess or {}).get("name") or game or "",
+                "confidence": round(float((guess or {}).get("confidence", 0)), 2),
+                "evidence": [str(x)[:120] for x in ((guess or {}).get("evidence") or [])][:4],
+                "source": (guess or {}).get("source") or "",
+                "summary": visual.get("summary") or {},
+                "events": [{k: e.get(k) for k in ("start", "end", "peak", "kind", "score", "evidence",
+                                                  "hud", "impact", "victory")}
+                           for e in (visual.get("events") or [])],
+                "cached": bool(visual.get("cached")),
+                "note": visual.get("note") or "",
+            }
+            notes.append(f"Watched the gameplay: {len(visual.get('events') or [])} moments, {len(vclips)} clip candidates.")
 
     vlock, vstate = threading.Lock(), {}
 
@@ -1412,21 +1477,31 @@ def _run_job(job):
             (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
         _set(job, stage=("Looking closely for the best moments" if forcing else "Finding the best moments") + where, word_count=len(words))
         left = int(o["max_clips"]) - len(job["clips"])
-        if left <= 0 or len(bw) < 8:
+        if left <= 0:
             job["done_blocks"] = bi + 1
             save(job)
             continue
         quota = max(1, math.ceil(left / (len(blocks) - bi)))
         s0 = int((a - lo) / 16000)
-        try:
-            found, ai = brain.find_clips(bw, db[s0: s0 + int((b - a) / 16000) + 1], (b - a) / 16000, job["title"],
-                                         job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append,
-                                         game=game, force=bool(o.get("force")), focus=o.get("focus", ""))
-        except brain.NoAI as e:
-            if not job["clips"]:
-                raise RuntimeError(f"No clips were made. {e}") from e
-            notes.append("Part of the video was skipped because the AI stopped answering.")
-            found, ai = [], {}
+        found, ai = [], {}
+        if len(bw) >= 8:
+            try:
+                found, ai = brain.find_clips(bw, db[s0: s0 + int((b - a) / 16000) + 1], (b - a) / 16000, job["title"],
+                                             job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append,
+                                             game=game, force=bool(o.get("force")), focus=o.get("focus", ""))
+            except brain.NoAI as e:
+                if not job["clips"] and not (o.get("visual") and visual.get("ok")):
+                    raise RuntimeError(f"No clips were made. {e}") from e
+                notes.append("Part of the video was skipped because the AI stopped answering.")
+        # The moments the picture found are added to the ones the words found, and a moment that both
+        # passes saw is kept once. With no words at all (a silent boss fight), this is the only source.
+        if vclips:
+            already = ([{"start": c["start"], "end": c["end"]} for c in job["clips"] if c.get("status") != "dropped"]
+                       + [{"start": c["start"] + shift, "end": c["end"] + shift} for c in found])
+            seen = highlights.for_block(vclips, a / 16000, b / 16000, existing=already, limit=max(1, left))
+            found = found + [highlights.local(c, shift) for c in seen]
+            found.sort(key=lambda c: -int(c.get("score", 0)))
+            found = found[:max(1, left)]
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
         if ai.get("note"):
@@ -1444,9 +1519,14 @@ def _run_job(job):
                     keep.append(c)
             found = keep
         for c in found:
+            # A visual clip is silent by default. If people talk over it, captions come back: accessibility is
+            # not lost just because the moment was found in the picture.
+            spoken = bool(c.get("visual")) and any(
+                float(w.get("s", 0)) <= float(c["end"]) and float(w.get("e", 0)) >= float(c["start"]) for w in bw)
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
                      end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"],
-                     captions=o.get("captions", True), status="queued", version=0)
+                     captions=((spoken or not c.get("visual")) and o.get("captions", True)),
+                     status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", ""))
             if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
@@ -1485,6 +1565,8 @@ def _run_job(job):
     stage = "Done" if clips else "Done, but nothing clip-worthy was found"
     if forcing and not clips:
         stage = "Done, but there was no speech to clip"
+    elif not clips and visual.get("ok"):
+        stage = "Done, but no strong moment was found in the gameplay"
     _set(job, status="done", stage=stage, progress=1.0, took=round(time.time() - t0))
     try:
         from . import notices

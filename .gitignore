@@ -30,3 +30,6 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# ---- a local ffmpeg build (200+ MB of binaries, never committed)
+ffmpeg/

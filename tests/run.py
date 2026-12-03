@@ -19,6 +19,13 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 
 def main() -> int:
+    try:                                    # a test may print a character this console cannot show; keep going
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+    local_ffmpeg = ROOT / "ffmpeg" / "bin"   # a copy kept beside the project, as tools.py finds it
+    if local_ffmpeg.is_dir():
+        os.environ["PATH"] = str(local_ffmpeg) + os.pathsep + os.environ.get("PATH", "")
     data = Path(tempfile.mkdtemp(prefix="peakcut-test-"))
     env = {**os.environ, "PEAKCUT_DATA": str(data), "PEAKCUT_PORT": str(PORT), "PEAKCUT_PUBLIC_URL": BASE,
            "PEAKCUT_HOST": "127.0.0.1", "PEAKCUT_AUTO_RELOAD": "0", "DATABASE_URL": "",
@@ -26,6 +33,7 @@ def main() -> int:
            # nothing outside this machine is contacted: no AI, no email, no Google sign-in
            "PEAKCUT_SMTP_HOST": "", "PEAKCUT_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
+           "PYTHONIOENCODING": "utf-8",           # tests print Hindi and Urdu; the console may not be UTF-8
            "PEAKCUT_AI_KEY": "", "PEAKCUT_AI_KEY_FILE": "", "PEAKCUT_AI_MODELS": "",
            "PEAKCUT_UPLOAD_PART_MB": "5", "PEAKCUT_MAX_UPLOAD_MB": "64"}
     log = data / "server.log"
@@ -111,7 +119,15 @@ def main() -> int:
                 ("live recording gets past the opening ad, and says when it is stuck", ["tests/test_live_recovery.py"]),
                 ("updating from an older PeakCut: everything is still there", ["tests/test_upgrade.py"]),
                 ("the app icon and the updated message", ["tests/test_app_icon.py"]),
-                ("no working AI key, no clipping", ["tests/test_need_key.py"])]
+                ("watching the gameplay: action, flashes, results screens", ["tests/test_vision.py"]),
+                ("naming the game from the title and the screen", ["tests/test_gameid.py"]),
+                ("a wrong game can be corrected, unknown names refused", ["tests/test_game_route.py"]),
+                ("silent moments become clip candidates", ["tests/test_highlights.py"]),
+                ("the vision pass checks its answers", ["tests/test_visionai.py"]),
+                ("a silent video becomes clips without speech", ["tests/test_gameplay.py"]),
+                ("a silent job makes clips through the real pipeline", ["tests/test_silent_clips.py"]),
+                ("thumbnail choices from the video, saved only when picked", ["tests/test_thumbs.py"]),
+                ("no working AI key, no word-only clipping (a file can still be watched)", ["tests/test_need_key.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")

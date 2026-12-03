@@ -28,8 +28,10 @@ H = {"Origin": "http://127.0.0.1:8765"}
 # ---- without a key nothing starts
 r = c.post("/api/jobs", json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}, headers=H)
 check("a link is refused without a key", (r.status_code, "AI key" in r.json().get("detail", "")), (409, True))
+r = c.post("/api/upload/start", json={"name": "a.mp4", "size": 1000, "options": {"visual": False}}, headers=H)
+check("an upload with the picture pass off is refused before the file is sent", r.status_code, 409)
 r = c.post("/api/upload/start", json={"name": "a.mp4", "size": 1000}, headers=H)
-check("an upload is refused before the file is sent", r.status_code, 409)
+check("a file can still be watched on this machine without a key", r.status_code, 200)
 check("no video was made", c.get("/api/jobs", headers=H).json(), [])
 
 # ---- a key that stopped working is tried once more before anything starts
@@ -90,7 +92,8 @@ c.put("/api/ai", json={"provider": "gemini", "models": "gemini-3.5-flash-lite", 
 check("a key was saved", c.get("/api/ai", headers=H).json()["has_key"], True)
 r = c.delete("/api/ai/key", headers=H)
 check("Remove forgets it and keeps the service", (r.status_code, r.json()["has_key"], r.json()["provider"]), (200, False, "gemini"))
-check("without it no video starts", c.post("/api/upload/start", json={"name": "a.mp4", "size": 1000}, headers=H).status_code, 409)
+check("without it no upload starts when only the words are wanted",
+      c.post("/api/upload/start", json={"name": "a.mp4", "size": 1000, "options": {"visual": False}}, headers=H).status_code, 409)
 
 print("ALL PASSED" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

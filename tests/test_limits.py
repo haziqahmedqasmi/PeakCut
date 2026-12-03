@@ -20,6 +20,7 @@ check("no cap on recordings, video length, recording length, storage, uploads or
                                  config.MAX_UPLOAD_MB, config.MAX_CREATORS)))
 
 u, _ = auth._create("owner@example.com", "Owner", password_hash="x")
+live.transcribe.model_ready = lambda: True            # the recording limits, not the speech model, are under test
 started = []
 live.Session.start = lambda self: (live.SESSIONS.__setitem__(self.job["id"], self), started.append(self))
 load.busy = lambda: False
