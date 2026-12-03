@@ -15,7 +15,9 @@ def check(n, got, want=True):
 
 work = tempfile.mkdtemp(prefix="pc-facecam-work-")
 FRAMES = "100"          # four seconds at 25 frames. Noise does not compress, so the picture stays small.
-NOISE = "nullsrc=s=1280x720:r=25,noise=alls=24:allf=t"
+# Changing noise from a fixed formula, not ffmpeg's noise filter: that one is random, and on some ffmpeg builds (the one
+# GitHub's runners have) it sometimes left a patch that stood still, which looked like a webcam.
+NOISE = "nullsrc=s=1280x720:r=25,format=gray,geq=lum='mod(floor(abs(sin(X*12.9898+Y*78.233+N*37.719))*43758.5453),16)',format=yuv420p"
 
 
 def make(name, extra, where="0:0"):
