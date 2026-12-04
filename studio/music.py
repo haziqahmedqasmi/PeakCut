@@ -12,9 +12,9 @@ from pathlib import Path
 from . import config, ctx, media
 
 CATEGORIES = {
-    "hindi": "Hindi / Desi",
-    "phonk": "Phonk / Drift",
-    "trap": "Hype / Trap",
+    "phonk": "Phonk / Montagem",
+    "hindi": "Hindi / Indian",
+    "trap": "Gaming / Trap",
     "lofi": "Lo-Fi / Chill",
     "custom": "My Audio",
 }
@@ -22,10 +22,10 @@ CATEGORIES = {
 TRENDING_CHIPS = [
     "Hindi Phonk",
     "Indian Drift Phonk",
-    "Bollywood Lofi",
-    "Brazilian Phonk",
-    "Punjabi Trap Beat",
-    "Gaming Hype BGM",
+    "Brazilian Montagem Phonk",
+    "Aggressive Phonk",
+    "Hard Gaming Beat",
+    "Bollywood Trap Remix",
 ]
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".webm", ".mp4"}
@@ -35,55 +35,84 @@ DOWNLOAD_TIMEOUT = 45
 
 BUILTIN = [
     {
-        "id": "b-desi-funk",
-        "title": "Desi Funk Fusion",
-        "artist": "bestmade (CC-BY 3.0)",
+        "id": "b-ncs-montagem-india",
+        "title": "Montagem India (Indian Phonk)",
+        "artist": "GxL · NCS",
         "category": "hindi",
-        "duration": 140,
+        "duration": 104,
+        "default_offset": 8.0,
+        "trending": True,
+        "url": "https://www.youtube.com/watch?v=a4H23MKTVHE",
+    },
+    {
+        "id": "b-ncs-mortals-hindi",
+        "title": "Mortals (Hindi Trap)",
+        "artist": "Warriyo, Panther · NCS",
+        "category": "hindi",
+        "duration": 147,
         "default_offset": 12.0,
         "trending": True,
-        "url": "https://archive.org/download/jamendo-296426/"
-               + urllib.parse.quote("01-1554073-bestmade-Surprising mix with funk base and ethnic Indian voices.mp3"),
+        "url": "https://www.youtube.com/watch?v=JxNXkA2hhzs",
     },
     {
-        "id": "b-indian-dance",
-        "title": "Indian Dance Beat",
-        "artist": "Nerevarin (CC-BY 3.0)",
-        "category": "hindi",
-        "duration": 67,
-        "trending": True,
-        "url": "https://archive.org/download/jamendo-391903/"
-               + urllib.parse.quote("01-1488025-Nerevarin-Indian Dance.mp3"),
-    },
-    {
-        "id": "b-phonk-low-slow",
-        "title": "Low & Slow Phonk",
-        "artist": "Moonwalk (CC-BY 3.0)",
+        "id": "b-ncs-montagem-toma",
+        "title": "Montagem Toma (Phonk)",
+        "artist": "MXZI · NCS",
         "category": "phonk",
-        "duration": 82,
+        "duration": 123,
+        "default_offset": 6.0,
         "trending": True,
-        "url": "https://archive.org/download/jamendo-525521/"
-               + urllib.parse.quote("01-2037724-Moonwalk-Low _amp_ Slow _Phonk Hip-Hop Beat_.mp3"),
+        "url": "https://www.youtube.com/watch?v=eBaGlo1b3ZY",
     },
     {
-        "id": "b-trap-140",
-        "title": "Dark Trap 140 BPM",
-        "artist": "Jose Rafael (CC-BY 3.0)",
-        "category": "trap",
-        "duration": 207,
+        "id": "b-ncs-montagem-favela",
+        "title": "Montagem Favela (Phonk)",
+        "artist": "CHASHKAKEFIRA · NCS",
+        "category": "phonk",
+        "duration": 94,
+        "default_offset": 5.0,
         "trending": True,
-        "url": "https://archive.org/download/jamendo-277830/"
-               + urllib.parse.quote("01-1470581-Jose Rafael-Micro Climas - Instrumental Trap 01 _ 140.000.bpm.mp3"),
+        "url": "https://www.youtube.com/watch?v=gTa7xbwcPUA",
     },
     {
-        "id": "b-trap-hype",
-        "title": "Hype Trap Beat",
-        "artist": "Adi Rambo (CC-BY 3.0)",
+        "id": "b-drift-deathcore",
+        "title": "Deathcore (Dark Drift Phonk)",
+        "artist": "H29 No Copyright",
+        "category": "phonk",
+        "duration": 180,
+        "default_offset": 10.0,
+        "trending": True,
+        "url": "https://www.youtube.com/watch?v=Uw85IbDUfhU",
+    },
+    {
+        "id": "b-ncs-control",
+        "title": "Control (Gaming Trap)",
+        "artist": "Unknown Brain · NCS",
         "category": "trap",
-        "duration": 187,
+        "duration": 167,
+        "default_offset": 14.0,
+        "trending": True,
+        "url": "https://www.youtube.com/watch?v=bLZHcnuqscU",
+    },
+    {
+        "id": "b-ncs-game-over",
+        "title": "Game Over (Epic Trap)",
+        "artist": "Egzod & EMM · NCS",
+        "category": "trap",
+        "duration": 249,
+        "default_offset": 12.0,
         "trending": False,
-        "url": "https://archive.org/download/jamendo-380603/"
-               + urllib.parse.quote("01-1529802-Adi Rambo-FREE Tyga _ Migos Type Beat _ Trap Instrumental.mp3"),
+        "url": "https://www.youtube.com/watch?v=shw7xIzGX5o",
+    },
+    {
+        "id": "b-ncs-game-time",
+        "title": "Game Time (Gaming Bass)",
+        "artist": "Debris & Jonth · NCS",
+        "category": "trap",
+        "duration": 150,
+        "default_offset": 8.0,
+        "trending": False,
+        "url": "https://www.youtube.com/watch?v=yDTvvOTie0w",
     },
     {
         "id": "b-lofi-night",
@@ -91,21 +120,10 @@ BUILTIN = [
         "artist": "Lo Fi Hip Hop (CC-BY 4.0)",
         "category": "lofi",
         "duration": 277,
-        "trending": True,
-        "url": "https://archive.org/download/"
-               "gs_lo-fi-hip-hop-late-night-lofi-hiphop-focus-music-for-streaming-gaming-working/"
-               + urllib.parse.quote("01 Background Lofi Music.mp3"),
-    },
-    {
-        "id": "b-lofi-stream",
-        "title": "All Day Stream Lo-Fi",
-        "artist": "Lo Fi Hip Hop (CC-BY 4.0)",
-        "category": "lofi",
-        "duration": 277,
         "trending": False,
         "url": "https://archive.org/download/"
                "gs_lo-fi-hip-hop-late-night-lofi-hiphop-focus-music-for-streaming-gaming-working/"
-               + urllib.parse.quote("02 All Day Streaming Music.mp3"),
+               + urllib.parse.quote("01 Background Lofi Music.mp3"),
     },
 ]
 _BUILTIN_BY_ID = {t["id"]: t for t in BUILTIN}
@@ -203,7 +221,7 @@ def _transcode_mp3(src: Path, dst: Path):
 
 
 def ensure_builtin(tid: str) -> Path:
-    """Download a built-in royalty-free track on first use and cache it under data/music/builtin."""
+    """Download a built-in track on first use and cache it under data/music/builtin."""
     meta = _BUILTIN_BY_ID.get(tid)
     if not meta:
         raise FileNotFoundError("Unknown music track.")
@@ -213,9 +231,35 @@ def ensure_builtin(tid: str) -> Path:
     with _dl_lock(tid):
         if dst.is_file() and dst.stat().st_size > 4096:
             return dst
+        url = meta["url"]
+        if media.is_youtube(url):
+            work = Path(tempfile.mkdtemp(prefix="pkbin-"))
+            try:
+                def _dl(extra):
+                    import yt_dlp
+                    opts = {
+                        "format": "bestaudio/best",
+                        "outtmpl": str(work / "track.%(ext)s"),
+                        "noplaylist": True,
+                        "quiet": True,
+                        "no_warnings": True,
+                        "max_filesize": MAX_MUSIC_MB * 1024 * 1024,
+                        "socket_timeout": 20,
+                        **extra,
+                    }
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        return ydl.extract_info(url, download=True) or {}
+                media._yt(url, _dl)
+                files = [p for p in work.iterdir() if p.is_file() and p.stat().st_size > 512]
+                if not files:
+                    raise RuntimeError(f"Could not download track '{meta['title']}'.")
+                _transcode_mp3(files[0], dst)
+                return dst
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
         tmp = dst.with_suffix(".tmp.mp3")
         try:
-            req = urllib.request.Request(meta["url"], headers={"User-Agent": "PeakCut/1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "PeakCut/1.0"})
             with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp, open(tmp, "wb") as out:
                 shutil.copyfileobj(resp, out, 1 << 16)
             if not tmp.is_file() or tmp.stat().st_size < 4096:

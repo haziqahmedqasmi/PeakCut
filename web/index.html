@@ -6223,8 +6223,8 @@ function vpWire() {
   paint(); time();
 }
 const MUS = {tab:"all", q:"", online:null, busy:false, audio:null, playing:null, mode:""};
-const musVolLabel = v => `${v}% · ${v <= 25 ? "Low" : v <= 55 ? "Medium" : "Loud"}`;
-const musGain = v => Math.max(0, Math.min(1, Math.pow(Math.max(0, Math.min(100, Number(v) || 0)) / 100, 0.78)));
+const musVolLabel = v => `${v}% · ${v <= 30 ? "Low" : v <= 60 ? "Medium" : "Loud"}`;
+const musGain = v => Math.max(0, Math.min(0.85, 0.70 * Math.pow(Math.max(0, Math.min(100, Number(v) || 0)) / 100, 0.75)));
 function musSeek(aud, sec) {
   const s = Math.max(0, Number(sec) || 0);
   if (aud.readyState >= 1) { try { aud.currentTime = s; } catch {} return; }
@@ -6248,7 +6248,7 @@ function musSyncVideo(v, play, seek) {
   const changed = !MUS.audio.src.endsWith(src);
   if (changed) MUS.audio.src = src;
   MUS.audio.loop = true;
-  MUS.audio.volume = musGain(D.mus.volume ?? 15);
+  MUS.audio.volume = musGain(D.mus.volume ?? 20);
   MUS.mode = "clip";
   if (!play) { try { MUS.audio.pause(); } catch {} return; }
   const target = (D.mus.offset || 0) + (v.currentTime || 0);
@@ -6266,7 +6266,7 @@ function cdMusicHtml(c) {
         ${m?.id ? `<button type="button" class="btn sm ghost" data-act="clearmusic">Remove</button>` : ""}
       </div>
     </div>
-    ${m?.id ? `<div class="ce3-mvol"><span>Volume</span><input type="range" id="cd_mvol" min="0" max="100" step="1" value="${m.volume ?? 15}"><b id="cd_mvol_lbl">${musVolLabel(m.volume ?? 15)}</b></div>
+    ${m?.id ? `<div class="ce3-mvol"><span>Volume</span><input type="range" id="cd_mvol" min="0" max="100" step="1" value="${m.volume ?? 20}"><b id="cd_mvol_lbl">${musVolLabel(m.volume ?? 20)}</b></div>
       <div class="ce3-mopt">
         <label>Start at <input type="number" id="cd_moff" min="0" max="900" step="1" value="${Math.round(m.offset || 0)}">s</label>
         <label><input type="checkbox" id="cd_mduck" ${m.duck !== false ? "checked" : ""}>Auto-duck while speaking</label>
@@ -6300,7 +6300,7 @@ function cdPreviewSolo() {
   MUS.playing = tid; MUS.mode = "cd";
   MUS.audio.src = `/api/music/${encodeURIComponent(tid)}/file`;
   MUS.audio.loop = true;
-  MUS.audio.volume = musGain(D.mus.volume ?? 15);
+  MUS.audio.volume = musGain(D.mus.volume ?? 20);
   musSeek(MUS.audio, D.mus.offset || 0);
   const b = $("[data-act=cdmusprev]"); if (b) { b.classList.add("on"); b.textContent = "⏸"; }
   MUS.audio.onended = () => musStop();
@@ -6309,7 +6309,7 @@ function cdPreviewSolo() {
 function musSame(a, b) {
   if (!a && !b) return true;
   if (!a || !b) return false;
-  return a.id === b.id && Number(a.volume ?? 15) === Number(b.volume ?? 15) && Boolean(a.duck ?? true) === Boolean(b.duck ?? true) && Number(a.offset || 0) === Number(b.offset || 0);
+  return a.id === b.id && Number(a.volume ?? 20) === Number(b.volume ?? 20) && Boolean(a.duck ?? true) === Boolean(b.duck ?? true) && Number(a.offset || 0) === Number(b.offset || 0);
 }
 async function openMusicDlg() {
   musStop();
@@ -6418,7 +6418,7 @@ async function musImportTrack(url, title, category, btn) {
     const r = await send("/api/music/import", {url, title: title || "", category: category || "hindi"});
     S.music = await api("/api/music");
     const t = r.track;
-    D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: 0};
+    D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: 0};
     MUS.online = null; MUS.q = "";
     toast(`Saved "${t.title}" to your library.`, "ok");
     musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
@@ -6432,7 +6432,7 @@ async function musUpload(file) {
   const data = await api("/api/music/upload", {method: "POST", body: fd});
   S.music = await api("/api/music");
   const t = data.track;
-  D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: 0};
+  D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: 0};
   toast(`Uploaded "${t.title}".`, "ok");
   musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
 }
@@ -7066,7 +7066,7 @@ document.addEventListener("click", async e => {
     if (a === "cdmusprev") return cdPreviewSolo();
     if (a === "muspick") {
       const t = (S.music?.tracks || []).find(x => x.id === d.id); if (!t) return;
-      D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 15, duck: D.mus?.duck ?? true, offset: Number(t.default_offset || 0)};
+      D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: Number(t.default_offset || 0)};
       musStop(); $("#musicdlg").close(); return cdRefreshMusic(true);
     }
     if (a === "musimponline") {

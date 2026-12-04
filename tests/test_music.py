@@ -80,7 +80,7 @@ try:
     cm = music.clean_music({"id": saved["id"], "volume": 15, "duck": True, "offset": 1.0}, uid=u1.id)
     check("clean_music preserves volume, duck, offset and title",
           cm and cm["volume"] == 15 and cm["duck"] is True and cm["offset"] == 1.0 and cm["title"] == "My Phonk Beat")
-    check("cannot delete built-in track", not music.delete_track(u1.id, "b-phonk-low-slow"))
+    check("cannot delete built-in track", not music.delete_track(u1.id, "b-ncs-montagem-india"))
     check("path traversal track id refused", music.get_meta(u1.id, "../../etc/passwd") is None)
 
     # 4. Real FFmpeg render + voice clarity vs low background music check
