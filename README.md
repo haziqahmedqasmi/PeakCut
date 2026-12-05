@@ -29,6 +29,16 @@ This repository is the free, open-source PeakCut: you run it yourself and bring 
 
 Found PeakCut through GitHub and just want clips? [peakcut.live](https://peakcut.live) is the quickest way.
 
+### The only official PeakCut websites
+
+PeakCut is made by [Haziq Qasmi](https://haziqqasmi.com). The only official PeakCut websites are:
+
+- **[peakcut.live](https://peakcut.live)**, the main site
+- **[peakcut.haziqqasmi.com](https://peakcut.haziqqasmi.com)**, the older address, still in use
+
+Any other site, app or download using the PeakCut name is not ours. Don't sign in, pay or download anything there.
+Get the open-source version only from this repository: forks and copies linked elsewhere have not been checked by us.
+
 ## What it does
 
 - **Clips from any video.** Transcribes the audio, asks an AI which moments would hold a stranger's attention, and
