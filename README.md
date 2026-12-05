@@ -63,6 +63,8 @@ temporary folder or an AI assistant's workspace: those get cleaned up, and on Wi
 speech model from loading (Windows can't open files whose full path is over 260 characters). If an AI assistant
 installs it for you, it should ask you where to put it first ([AGENTS.md](AGENTS.md) tells it to).
 
+On Windows, double-click start-peakcut-windows.vbs to start PeakCut and open it in your browser without a terminal."
+
 On Windows:
 
 ```bash
