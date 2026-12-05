@@ -111,7 +111,7 @@ on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first f
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
             "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
             "lang": "en",        # lang: the language spoken
-            "template": "", "cap_lang": ""}   # cap_lang: the captions' language ("" is the language spoken)
+            "template": "", "cap_lang": "", "music": None}   # cap_lang: the captions' language ("" is the language spoken)
 
 
 LIMITS = {"max_clips": (1, 20), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 2160)}
@@ -128,6 +128,15 @@ def clean_options(options) -> dict:
             continue
         if k in ("hook_text", "description_text"):     # kept even when empty: it clears the creator's own text for this video
             out[k] = creators.clean_hook(v) if k == "hook_text" else creators.clean_description(v)
+            continue
+        if k == "music":
+            try:
+                uid = ctx.uid()
+            except Exception:  # noqa: BLE001
+                uid = None
+            m = music.clean_music(v, uid=uid) if v else None
+            if m:
+                out["music"] = m
             continue
         if k not in DEFAULTS or v in ("", None):
             continue
@@ -1494,6 +1503,8 @@ def _run_job(job):
                      captions=o.get("captions", True), status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", ""))
+            if o.get("music"):
+                c["music"] = dict(o["music"])
             if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
                 c["hook"] = o["hook_text"]
             if o.get("description_text"):  # ...and their own description, exactly as written

@@ -62,10 +62,10 @@ try:
         bad_content = True
     check("corrupt/non-audio bytes are rejected", bad_content)
 
-    # Create a real 5s loud music track (-6 dBFS-ish sine chord)
+    # Create a real 5s multi-band beat (150Hz bass + 800Hz mid presence so phone speakers hear it too)
     sr = 48000
     t = np.linspace(0, 5.0, int(sr * 5.0), endpoint=False)
-    bgm_wave = 0.5 * np.sin(2 * np.pi * 220 * t)
+    bgm_wave = 0.25 * np.sin(2 * np.pi * 150 * t) + 0.25 * np.sin(2 * np.pi * 800 * t)
     bgm_wav = tmp / "bgm.wav"
     sf.write(str(bgm_wav), bgm_wave, sr)
 
@@ -137,8 +137,78 @@ try:
     check("no-duck mixing and silent-source mixing render cleanly",
           (out_dir / res_noduck["file"]).is_file() and (out_dir / res_silent["file"]).is_file())
 
-    # 5. jobs.request_render integration
+    # 4b. Multi-parameter YouTube-readiness & audio quality checks
+    # 4b.1 YouTube LUFS & True Peak check (integrated loudness near YouTube -14..-10 LUFS, TP <= -0.5 dBTP)
+    import json as _json  # noqa: E402
+    import re as _re  # noqa: E402
+    ln = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(mixed_mp4), "-af", "loudnorm=I=-14:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    m_json = _re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", ln.stderr, _re.S)
+    stats = _json.loads(m_json.group(0)) if m_json else {}
+    in_i = float(stats.get("input_i", -99))
+    in_tp = float(stats.get("input_tp", 99))
+    check(f"YouTube LUFS & True Peak in target range (I={in_i:.1f} LUFS, TP={in_tp:.1f} dBTP)",
+          -15.5 <= in_i <= -9.5 and in_tp <= -0.5, f"I={in_i}, TP={in_tp}")
+
+    # 4b.2 No 0-1s volume surge on pre-normalized music
+    sil_wav = tmp / "sil_mus.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(out_dir / res_silent["file"]), "-vn", str(sil_wav)], check=True)
+    db_start = _rms_db(sil_wav, 0.05, 0.85)
+    db_mid = _rms_db(sil_wav, 1.1, 2.0)
+    check(f"no 0-1s loudnorm surge on music ({db_start:.1f} dB vs {db_mid:.1f} dB)",
+          abs(db_start - db_mid) <= 2.5, f"start={db_start:.1f}, mid={db_mid:.1f}")
+
+    # 4b.3 Monotonic volume scaling in phone-speaker band (200-4000 Hz) across 10%, 20%, 50%
+    band_dbs = []
+    for vol in (10, 20, 50):
+        r_v = render.render_clip(
+            silent_vid, out_dir, f"mix_v{vol}",
+            {"start": 0.0, "end": 2.5, "hook": "", "captions": False},
+            [], 640, 360,
+            extras={"music": {"path": str(mpath), "volume": vol, "duck": False, "offset": 0.0}},
+        )
+        bw = tmp / f"band_{vol}.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(out_dir / r_v["file"]),
+             "-af", "highpass=f=200,lowpass=f=4000", "-vn", str(bw)],
+            check=True,
+        )
+        band_dbs.append(_rms_db(bw, 0.2, 1.8))
+    check(f"phone-speaker band scales monotonically 10% < 20% < 50% ({band_dbs[0]:.1f} < {band_dbs[1]:.1f} < {band_dbs[2]:.1f})",
+          band_dbs[0] < band_dbs[1] < band_dbs[2] and band_dbs[1] > -38.0, repr(band_dbs))
+
+    # 4b.4 Speech-band ducking ignores 80Hz game rumble while ducking on 1kHz speech
+    rumble_sig = 0.25 * np.sin(2 * np.pi * 80 * speech_t)
+    rumble_wav = tmp / "rumble.wav"
+    sf.write(str(rumble_wav), rumble_sig, sr)
+    rumble_vid = tmp / "rumble.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:d=3:r=30",
+         "-i", str(rumble_wav), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(rumble_vid)],
+        check=True,
+    )
+    r_rum = render.render_clip(
+        rumble_vid, out_dir, "mix_rumble",
+        {"start": 0.0, "end": 3.0, "hook": "", "captions": False},
+        [], 640, 360,
+        extras={"music": {"path": str(mpath), "volume": 20, "duck": True, "offset": 0.0}},
+    )
+    rum_mid_wav = tmp / "rum_mid.wav"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", str(out_dir / r_rum["file"]),
+         "-af", "highpass=f=300", "-vn", str(rum_mid_wav)],
+        check=True,
+    )
+    rum_mus_db = _rms_db(rum_mid_wav, 0.3, 2.0)
+    check(f"80Hz low rumble does not crush 800Hz music ({rum_mus_db:.1f} dB vs {band_dbs[1]:.1f} dB)",
+          abs(rum_mus_db - band_dbs[1]) <= 3.0, f"rumble_mus={rum_mus_db:.1f}, clean_mus={band_dbs[1]:.1f}")
+
+    # 5. jobs.clean_options & request_render integration
     with ctx.as_user(u1.id):
+        co = jobs.clean_options({"music": {"id": saved["id"], "volume": 20}})
+        check("clean_options preserves default music for new jobs", co.get("music", {}).get("id") == saved["id"])
         j = jobs.create({"type": "file", "path": "", "name": "v.mp4"}, {}, enqueue=False)
         j["clips"] = [{"id": "c1", "start": 0, "end": 10, "hook": "H", "status": "done"}]
         jobs.save(j)

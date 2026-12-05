@@ -205,12 +205,13 @@ def _ensure_audio_stream(src: Path) -> float:
 
 
 def _transcode_mp3(src: Path, dst: Path):
-    """Normalize uploaded or imported audio to a clean stereo 48kHz MP3 so preview and mixing always work."""
+    """Normalize uploaded or imported audio once to -14 LUFS stereo 48kHz MP3 so preview and mixing stay consistent."""
     tmp = dst.with_suffix(".tmp.mp3")
     try:
         media.run(
-            ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vn", "-c:a", "libmp3lame",
-             "-b:a", "192k", "-ar", "48000", "-ac", "2", str(tmp)],
+            ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vn",
+             "-af", "loudnorm=I=-14:TP=-1.5:LRA=9",
+             "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(tmp)],
             timeout=180,
         )
         if not tmp.is_file() or tmp.stat().st_size < 1024:
@@ -398,7 +399,7 @@ def search_online(query: str, limit: int = 8) -> list:
             vid = e.get("id") or ""
             url = e.get("webpage_url") or e.get("url") or (f"https://www.youtube.com/watch?v={vid}" if vid else "")
             dur = float(e.get("duration") or 0)
-            if not url or dur > 900:  # skip full hour-long mixes in quick Reels search
+            if not url or dur <= 0 or dur > 900:  # skip mixes/livestreams with missing or >15m duration
                 continue
             out.append({
                 "id": vid,

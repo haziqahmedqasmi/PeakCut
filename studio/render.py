@@ -787,7 +787,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             fc += (f";[{n}:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1[e{i}];"
                    f"[{last}][e{i}]overlay={e['x']}:{e['y']}:shortest=1[ve{i}]")
             last, n = f"ve{i}", n + 1
-    voice_fx = "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2dB,loudnorm=I=-11:TP=-1.0:LRA=7"
+    voice_fx = "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2dB,loudnorm=I=-13:TP=-1.0:LRA=7"
     audio_map = ["-map", "0:a:0", "-af", voice_fx]
     mus = extras.get("music") if isinstance(extras, dict) else None
     mpath = Path(str(mus.get("path") or "")) if isinstance(mus, dict) else None
@@ -802,19 +802,20 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         fade_st = max(0.0, dur - fade_d)
         if _has_audio(src):
             if mus.get("duck", True):
-                fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,{voice_fx},asplit=2[voice][sc];"
+                fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,{voice_fx},asplit=2[voice][sc0];"
+                       f"[sc0]highpass=f=300,lowpass=f=3400[sc];"
                        f"[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
-                       f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus0];"
-                       f"[mus0][sc]sidechaincompress=threshold=0.16:ratio=3:attack=15:release=250:makeup=1[mus];"
+                       f"volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus0];"
+                       f"[mus0][sc]sidechaincompress=threshold=0.14:ratio=3:attack=15:release=250:makeup=1[mus];"
                        f"[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]")
             else:
                 fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,{voice_fx}[voice];"
                        f"[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
-                       f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus];"
+                       f"volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus];"
                        f"[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]")
         else:
             fc += (f";[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
-                   f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[aout]")
+                   f"volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[aout]")
         audio_map = ["-map", "[aout]"]
         n += 1
     base = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src), *more,
