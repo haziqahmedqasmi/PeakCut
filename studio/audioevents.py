@@ -9,6 +9,10 @@ This module works on the 16 kHz mono samples the job already has, so it costs no
 extra decoding and no model. It answers one question: where are the sharp impacts?
 The answer is evidence for the highlight picker, never a reason to make a clip on
 its own.
+
+It also says when a sharp sound is *not* a hit: a footstep, a menu whoosh or the
+wind is quiet and dull compared with a weapon impact, and is flagged `movement`
+so the picker can treat it as motion evidence instead of combat evidence.
 """
 
 from __future__ import annotations
@@ -20,6 +24,18 @@ HOP = 0.25                 # seconds of sound looked at together
 MIN_GAP = 0.5              # impacts closer than this are one event
 THRESHOLD = 0.22           # how sharp a sound must be, after its own local baseline is removed
 PEAK_FLOOR = 0.02          # quieter than this (of full scale) is not an impact
+
+# How sharp a sound has to be *in absolute terms* before it counts as evidence of a hit.
+#
+# A prominence score alone cannot tell a weapon impact from a footstep: a footstep in a quiet
+# stretch stands out from its own neighbourhood just as much as a sword clash does. Measured on the
+# real 80-minute Phantom Blade Zero recording (loud = peak slice RMS, high = mean fast-change ratio
+# over the hit): a map/menu whoosh 0.006, a footstep in snow 0.010-0.025, a cutscene whoosh 0.023,
+# real weapon hits 0.035-0.057. So `loud * high` below CRISP_FLOOR is movement/ambience, not a hit.
+# `highlights.CRISP_FLOOR` (0.045) is a second, higher bar: how crisp a sound must be before it may
+# stand in for picture context the picker does not have.
+CRISP_FLOOR = 0.028
+BOOM_LOW = 0.62            # slow-energy share above which a hit is a boom rather than a crack
 
 
 def _windows(pcm: np.ndarray, rate: int, hop: float) -> np.ndarray:
@@ -102,14 +118,24 @@ def events(pcm: np.ndarray, offset: float = 0.0, rate: int = RATE, hop: float = 
     for run in runs:
         a, b = run[0], run[-1]
         peak = int(max(run, key=lambda i: v[i]))
-        boom = float(np.mean(f["low"][a:b + 1])) > 0.62 and float(np.mean(f["rms"][a:b + 1])) > PEAK_FLOOR
+        loud = float(np.max(f["rms"][a:b + 1]))
+        high = float(np.mean(f["high"][a:b + 1]))
+        low = float(np.mean(f["low"][a:b + 1]))
+        # Movement/ambience is quiet *and* dull: footsteps, running, menu whooshes, wind. It is kept
+        # as evidence of motion (and may still be attached to a picture event inside a real fight) but
+        # it never promotes a moment on its own and never earns the word "boom".
+        movement = (loud * high) < CRISP_FLOOR
+        boom = (not movement) and low > BOOM_LOW and loud > PEAK_FLOOR
         out.append({
             "t": round(offset + peak * hop, 2),
             "start": round(offset + a * hop, 2),
             "end": round(offset + (b + 1) * hop, 2),
             "kind": "explosion" if boom else "impact",
             "score": round(float(v[peak]), 3),
-            "evidence": ["deep boom" if boom else "sharp, loud sound"],
+            "loud": round(loud, 4),
+            "crisp": round(loud * high, 4),
+            "movement": bool(movement),
+            "evidence": ["quiet movement sound" if movement else "deep boom" if boom else "sharp, loud sound"],
         })
     return out
 

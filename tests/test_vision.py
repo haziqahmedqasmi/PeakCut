@@ -61,7 +61,8 @@ check("a picture that never moves gives no moments", vision.events_from_signals(
 # ---- boundaries hold the moment, inside the limits
 cl = highlights.candidates(ev, 40, 15, 25, "Sekiro: Shadows Die Twice")
 check("a clip is made from each moment", len(cl) >= 2, True)
-check("no clip is shorter than the minimum", all(c["end"] - c["start"] >= 15 - 0.01 for c in cl), True)
+check("no clip is a sliver (a lone brief event keeps the short-event floor)",
+      all(c["end"] - c["start"] >= 5 - 0.01 for c in cl), True)
 check("no clip is longer than the maximum", all(c["end"] - c["start"] <= 25 + 0.01 for c in cl), True)
 check("a generic burst does not claim a boss", all("boss" not in c["title"].lower() for c in cl), True)
 check("a silent clip asks for no captions", all(c["captions"] is False for c in cl), True)
@@ -81,11 +82,17 @@ check("silence has no impacts", audioevents.events(np.zeros(rate * 10, dtype=np.
 check("a nearby impact is offered to a moment", audioevents.near(3.1, hits) is not None, True)
 check("a far one is not", audioevents.near(8.0, hits, within=1.0) is None, True)
 
-# ---- a quiet results screen outranks a weak talking moment: scoring is not speech-only
-quiet = [{"start": 10, "end": 14, "kind": "victory", "score": 70, "victory": True, "evidence": ["results screen"]}]
+# ---- a sound-backed victory outranks a weak talking moment: scoring is not speech-only
+quiet = [{"start": 10, "end": 14, "kind": "victory", "score": 70, "victory": True,
+          "evidence": ["results screen", "deep boom"], "audio": {"t": 12, "score": 0.6}}]
 weak = [{"start": 1, "end": 4, "kind": "action", "score": 45, "evidence": ["slight movement"]}]
 both = highlights.candidates(quiet + weak, 40, 15, 25)
-check("the strong silent moment comes first", both[0]["kind"] if "kind" in both[0] else both[0]["visual_kind"], "victory")
+check("the strong (sound-backed) silent moment comes first",
+      both and (both[0]["kind"] if "kind" in both[0] else both[0]["visual_kind"]), "victory")
+# a results screen with no sound is a menu/map transition, not an automatic victory (real-footage rule)
+menu = highlights.candidates([{"start": 10, "end": 14, "kind": "victory", "score": 70,
+                               "victory": True, "evidence": ["results screen"]}], 40, 15, 25)
+check("a silent results screen alone is a menu, not a Short", menu, [])
 
 print("ALL PASSED" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

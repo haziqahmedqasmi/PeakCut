@@ -29,6 +29,39 @@ MIN_CONFIDENCE = 0.55
 
 _CLEAN = re.compile(r"[\x00-\x1f\x7f]+")
 
+# Diagnostic state for the AI vision pass, so a silent failure is never invisible again.
+_STATUS = {"tried": 0, "ok": False, "last_error": "", "last_note": "The vision pass has not run on this server yet."}
+
+
+def _note(text):
+    _STATUS["last_note"] = str(text)[:300]
+    return text
+
+
+def status() -> dict:
+    """Honest state of the optional vision AI: what is configured and whether an image call has ever
+    succeeded here. Verification requires a real image call (the user's own action), never an assumption."""
+    try:
+        from . import ai
+        c = ai.current()
+    except Exception as e:  # noqa: BLE001
+        return {"configured": False, "error": str(e)[:200]}
+    provider = str(c.get("provider") or "")
+    if provider in ("gemini", "anthropic"):
+        fmt = "native image part (gemini/anthropic)"
+    else:
+        fmt = "openai image_url (base64 data URI)"
+    return {
+        "configured": bool(c.get("models") and provider),
+        "provider": provider or "",
+        "models": c.get("models") or [],
+        "image_format": fmt,
+        "verified": bool(_STATUS.get("ok")),
+        "tried": int(_STATUS.get("tried", 0)),
+        "last_error": _STATUS.get("last_error", ""),
+        "note": _STATUS.get("last_note", ""),
+    }
+
 LABEL_SCHEMA = {
     "type": "OBJECT",
     "properties": {
@@ -105,34 +138,48 @@ def _ask_default(prompt, schema, images):
     return out, tokens
 
 
-def classify(path, events, title="", known_game="", ask=None, max_frames: int = MAX_FRAMES) -> dict | None:
+def classify(path, events, title="", known_game="", ask=None, max_frames: int = MAX_FRAMES, log=None) -> dict | None:
     """Label the events and read the game from a few frames. None when it cannot be done.
 
     `ask(prompt, schema, images) -> (answer, tokens)` is injectable so the parser can be
-    tested without a network."""
+    tested without a network. `log` receives a line when the pass is skipped or fails, so a
+    silent failure stays visible in the job's notes instead of disappearing."""
+    log = log or (lambda m: None)
     events = [e for e in (events or ()) if isinstance(e, dict)]
     if not events:
         return None
     try:
         if not ai.ready():
+            _note("Vision AI is off: no AI is configured on this server.")
             return None
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        _note(f"Vision AI could not be checked ({str(e)[-160:]}).")
         return None
     top = sorted(events, key=lambda e: -float(e.get("score", 0)))[:max_frames]
     times = [float(e.get("peak", (float(e.get("start", 0)) + float(e.get("end", 0))) / 2)) for e in top]
     frames = vision.frame_jpegs(path, times, width=640)
     if not frames:
+        _note("Vision AI could not read frames from the video.")
         return None
     prompt = PROMPT.format(n=len(frames), title=_safe(title) or "unknown",
                            known=_safe(known_game) or "unknown", kinds=", ".join(KINDS),
                            moments=_moments_text(events))
     ask = ask or _ask_default
+    _STATUS["tried"] += 1
     try:
         answer, tokens = ask(prompt, LABEL_SCHEMA, [(jpg, "image/jpeg") for _t, jpg in frames])
-    except Exception:  # noqa: BLE001 - a vision pass that fails changes nothing
+    except Exception as e:  # noqa: BLE001 - a vision pass that fails changes nothing
+        _STATUS["last_error"] = str(e)[:300]
+        log(f"Vision: an image call was refused or failed ({str(e)[-140:]}); the measured labels are kept.")
+        _note("Vision AI: an image call failed here. The endpoint may not accept images in the form PeakCut sends.")
         return None
     if not isinstance(answer, dict):
+        _STATUS["last_error"] = "the model did not answer with the expected object"
+        log("Vision: the model's answer was not usable; the measured labels are kept.")
+        _note("Vision AI: the model answered, but not in the expected shape.")
         return None
+    _STATUS["ok"] = True
+    _note("Vision AI: an image call succeeded on this endpoint, so its configured model accepts these images.")
     seen = {
         "game": answer.get("game"),
         "confidence": answer.get("confidence"),

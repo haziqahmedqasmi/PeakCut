@@ -2275,6 +2275,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 <dialog id="thumbdlg"></dialog>
 <dialog id="formdlg"></dialog>
 <dialog id="schdlg" aria-label="Scheduled post"></dialog>
+<dialog id="gamingdlg" aria-label="Gaming timeline"></dialog>
 <input type="file" id="file" accept="video/*" multiple hidden>
 <div id="toasts" role="status" aria-live="polite" popover="manual"></div>
 <div class="pop" id="bellpop" role="dialog" aria-label="Notifications" hidden></div>
@@ -2529,6 +2530,7 @@ function startTour() {
 const S = {status:{styles:{}, layouts:{}}, jobs:[], creators:[], accounts:[], overview:null, settings:null,
            view:"overview", ctab:"clips"};
 const D = {jid:null, cid:null, sig:""};
+const clipMax = () => Number(S.status?.max_clips_ceiling) || 500;
 const creatorId = () => S.view.startsWith("c:") ? S.view.slice(2) : null;
 const creator = () => S.creators.find(c => c.id === creatorId());
 const jobOf = id => S.jobs.find(j => j.id === id);
@@ -3387,8 +3389,8 @@ function campPage(e, u) {
         ${step(3, "Hashtags", "Added to every post.", `<input class="cpg-in" data-mcf="hashtags" data-key="${k}" value="${esc(e.hashtags.map(t => "#" + t).join(" "))}" placeholder="#brand #ad">`, e.hashtags.length > 0)}
         ${step(4, "Small text", "Optional. A handle or a line under the big text.", `<input class="cpg-in" data-mcf="overlay_text" data-key="${k}" maxlength="60" value="${esc(e.overlay_text)}" placeholder="@brand · link in bio">`, !!e.overlay_text)}
         ${step(5, "Auto-post", "Optional. Clips made for this campaign post themselves.", cpgAuto(e), !!e.autopost?.on)}
-        <details class="cpg-adv"><summary>${ic("sliders")}Clip settings<span>${r.min_len}–${r.max_len} s · up to ${r.max_clips} a video</span></summary>
-          <div class="cpg-nums">${num("min_len", "Shortest", "s", 5, 120)}${num("max_len", "Longest", "s", 10, 180)}${num("max_clips", "Per video", "clips", 1, 20)}${num("live_per_hour", "Per hour live", "clips", 1, 60)}${num("min_score", "Lowest score", "", 0, 100)}</div>
+        <details class="cpg-adv"><summary>${ic("sliders")}Clip settings<span>${r.min_len}–${r.max_len} s · ${r.max_clips ? `up to ${r.max_clips} a video` : "auto: as many strong moments as found"}</span></summary>
+          <div class="cpg-nums">${num("min_len", "Shortest", "s", 5, 120)}${num("max_len", "Longest", "s", 10, 180)}${num("max_clips", "Per video (0 = auto)", "clips", 0, clipMax())}${num("live_per_hour", "Per hour live", "clips", 1, 60)}${num("min_score", "Lowest score", "", 0, 100)}</div>
           <label class="cpg-row cpg-focus"><span>Look for</span><textarea class="cpg-in" data-mcr="focus" data-key="${k}" rows="2" maxlength="300" placeholder="e.g. clutch plays and big reactions">${esc(r.focus)}</textarea></label>
         </details>
         <div class="cpg-bar" id="cpgbar"${S.cpg[e.key] ? "" : " hidden"}><span>You have unsaved changes</span><button class="btn sm ghost" data-act="cpgundo" data-key="${k}">Discard</button><button class="btn primary" data-act="cpgsave" data-key="${k}">${ic("check")}Save changes</button></div>
@@ -3591,6 +3593,7 @@ function drawAdd(variant) {
     <div class="composer-bar">
       <button type="button" class="chip" data-act="pickfile" title="Upload a video file (or drop it here)">${ic("up")}Upload</button>
       <label class="chip game-in" title="Optional: type the game if PeakCut does not recognise it. Titles, tags and post text follow it.">Game<input id="o_game" maxlength="60" autocomplete="off" placeholder="optional" aria-label="Game name (optional)"></label>
+      <label class="chip game-in" title="Optional: choose how the gameplay is understood. Auto follows the game.">Genre<select id="o_genre" aria-label="Game genre (optional)"><option value="">Auto</option><option value="soulslike">Soulslike</option><option value="battle_royale">Battle royale</option><option value="open_world">Open world</option><option value="shooter">Shooter</option><option value="racing">Racing</option><option value="sports">Sports</option><option value="fighting">Fighting</option><option value="survival_horror">Survival / horror</option><option value="generic">Generic</option></select></label>
       ${c || !S.mc.list.some(e => e.ready !== false) ? "" : picker("o_camp", "Campaign", [{v: "", label: "No campaign", icon: "money"}, ...S.mc.list.filter(e => e.ready !== false).map(e => ({v: e.key, label: e.name, img: e.logo && !isMovie(e.logo) ? campLogoUrl(LIBC, e) : "", icon: "coins"}))], "")}
       ${c ? "" : picker("o_creator", "File under streamer", [{v:"", label:"No streamer", icon:"user"}, ...S.creators.map(x => ({v:x.id, label:x.name, img:x.profile?.pic && x.profile.channel === x.channel ? avatarUrl(x) : ""}))], "")}
       ${c || !tplAll().length ? "" : tplChip("o_tpl", S.tpl.default)}
@@ -3602,7 +3605,7 @@ function drawAdd(variant) {
     ${c ? "" : `<div class="composer-opts" inert><div class="og">
       ${langSeg(c?.lang || "en")}
       <div class="ob wide"><div class="ot">Clips</div><div class="nsteps">
-        ${stepper("o_max", "How many", cr?.max_clips ?? 5, 1, 20, 1, "")}
+        ${stepper("o_max", "How many (0 = auto)", cr?.max_clips ?? 0, 0, clipMax(), 1, "")}
         ${stepper("o_min", "Shortest", cr?.min_len ?? 15, 5, 120, 5, "s")}
         ${stepper("o_maxlen", "Longest", cr?.max_len ?? 60, 10, 180, 5, "s")}
       </div></div>
@@ -3722,6 +3725,7 @@ function jobOptions() {
   if ($("#o_visual")) o.visual = $("#o_visual").checked;
   if ($("#o_visual_ai")) o.visual_ai = $("#o_visual_ai").checked;
   if ($("#o_game")?.value.trim()) o.game = $("#o_game").value.trim();
+  if ($("#o_genre")?.value) o.genre = $("#o_genre").value;
   if ($("#o_lang")?.value) o.lang = $("#o_lang").value;      // the language spoken
   if ($("#o_caplang")?.value) o.cap_lang = $("#o_caplang").value;   // the captions' language
   if (n("#o_from") !== null) o.range_start = n("#o_from") * 60;
@@ -4061,7 +4065,7 @@ function clipHtml(j, c) {
   const key = `c:${j.id}:${c.id}`, busyClip = c.status === "queued" || c.status === "rendering";
   return `<article class="clip ${sel().has(key) ? "picked" : ""}">
     <button class="shot" data-act="openclip" ${a} aria-label="Open clip: ${esc(c.title || c.hook)}">${body}
-      <span class="badge l ${scoreCls(c.score)}" title="${c.score ? "AI score" : "Made by hand"}">${c.score ? `Score ${c.score}` : "By hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${clipDots(c)}</button>
+      <span class="badge l ${scoreCls(c.score)}" title="${c.long ? "Full encounter, 16:9" : c.score ? "AI score" : "Made by hand"}">${c.long ? "Full · 16:9" : c.score ? `Score ${c.score}` : "By hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${clipDots(c)}</button>
     <div class="clip-body">
       <div class="ttl2" title="${esc(c.title || c.hook || "")}">${esc(c.title || c.hook || "Untitled clip")}</div>
       ${c.status === "done" ? clipWhere(c) : ""}
@@ -4196,7 +4200,9 @@ function jobHtml(j) {
   const who = !creatorId() && j.creator ? S.creators.find(c => c.id === j.creator)?.name : "";
   const an = j.analysis || {}, seen = an.summary?.moments
     ? `watched the gameplay: ${an.summary.moments} moment${an.summary.moments === 1 ? "" : "s"}${an.game ? " · " + an.game + (an.confidence ? " (" + Math.round(an.confidence * 100) + "%)" : "") : ""}` : "";
+  const enLong = j.clips.filter(c => c.long).length;
   const meta = [who, j.uploader, j.duration ? fmt(j.duration) + " long" : "", j.clips.length ? j.clips.length + (j.clips.length === 1 ? " clip" : " clips") : "",
+                enLong ? enLong + " full encounter" + (enLong === 1 ? "" : "s") : "",
                 j.took ? "made in " + fmt(j.took) : "", j.kind === "live" ? "recording, " + j.stage.toLowerCase() : "", seen].filter(Boolean).map(esc).join(" · ");
   const pic = j.thumbUrl ? `<img src="${esc(j.thumbUrl)}" alt="" loading="lazy">` : j.thumb ? `<img src="/media/${esc(j.id)}/thumb.jpg" alt="" loading="lazy">` : ic(j.source?.type === "file" ? "film" : "link");
   return `<div class="job-head"><div class="jt"><span class="jthumb">${pic}${j.duration ? `<span class="du">${fmt(j.duration)}</span>` : ""}</span><div style="min-width:0"><h3>${esc(j.title || j.source.name)}</h3><p class="sub">${campChip(campOf(j))}${j.video_deleted ? `<span class="pill">Video deleted · clips kept</span> ` : ""}${meta}</p></div></div>
@@ -4204,6 +4210,7 @@ function jobHtml(j) {
         ${j.clips.some(c => c.status === "done") ? `<button class="btn sm icon ghost" data-act="dlall" data-j="${j.id}" title="Download all clips of this video" aria-label="Download all clips of this video">${ic("down")}</button>` : ""}
         ${j.status === "done" ? `<button class="btn sm icon ghost" data-act="jobthumbs" data-j="${j.id}" title="Choose a thumbnail for this video" aria-label="Choose a thumbnail for this video">${ic("film")}</button>` : ""}
         ${j.analysis ? `<button class="btn sm icon ghost" data-act="fixgame" data-j="${j.id}" title="The game was read wrong: fix it" aria-label="Fix the game name">${ic("sliders")}</button>` : ""}
+        ${j.gaming?.ok ? `<button class="btn sm icon ghost" data-act="gaming" data-j="${j.id}" title="Gaming timeline: events, attempts and collections" aria-label="Open the gaming timeline">${ic("sliders")}</button>` : ""}
         <button class="btn sm icon ghost" data-act="deljob" data-j="${j.id}" title="Delete" aria-label="Delete this video and its clips">${ic("trash")}</button>
         <label class="selck" title="Select this video and its clips"><input type="checkbox" data-sel="j:${j.id}" ${sel().has("j:" + j.id) ? "checked" : ""} aria-label="Select this video"></label>`}</div></div>
     ${busy ? `<div class="bar"><i data-pj="${esc(j.id)}" data-pt="${j.progress || 0}" style="width:${(progShown(j) * 100).toFixed(1)}%"></i></div><div class="busyrow"><p class="sub">${esc(j.stage)} · <span data-pp="${esc(j.id)}">${Math.floor(progShown(j) * 100)}</span>%</p>${/^(starting|pending)-/.test(String(j.id)) ? "" : `<button class="btn sm ghost" data-act="canceljob" data-j="${esc(j.id)}">${ic("x")}Cancel</button>`}</div>` : ""}
@@ -4335,7 +4342,7 @@ function drawCreatorForm() {
         <label class="f">Game<input data-k="game" value="${esc(c.game || "")}" placeholder="Read from the title"><small class="sub" style="font-weight:400">Left empty, the game is read from the stream's title. Set it for a streamer whose title says nothing: GTA 6, Fortnite, Elden Ring.</small></label>
         <label class="f">Shortest clip (seconds)<input data-k="min_len" type="number" value="${c.min_len}"></label>
         <label class="f">Longest clip (seconds)<input data-k="max_len" type="number" value="${c.max_len}"></label>
-        <label class="f">Clips per video<input data-k="max_clips" type="number" value="${c.max_clips}"></label>
+        <label class="f">Clips per video<input data-k="max_clips" type="number" min="0" max="${clipMax()}" value="${c.max_clips}"><small class="sub" style="font-weight:400">0 means as many unique strong moments as the video supports.</small></label>
         <label class="f span">Big text on every clip<input data-k="hook_text" maxlength="60" value="${esc(c.hook_text || "")}" placeholder="Left empty, the AI writes a different one for each clip"><small class="sub" style="font-weight:400">For a campaign that asks for a set line on every clip. It is shown exactly as typed.</small></label>
         <label class="f span">Description for every clip<textarea data-k="description_text" rows="3" maxlength="2000" placeholder="Left empty, the AI writes a different one for each clip">${esc(c.description_text || "")}</textarea><small class="sub" style="font-weight:400">Written once, used as the description of every clip of this creator, exactly as typed. It is posted as it is, without the AI's hashtags.</small></label>
         <label class="f">Minutes of live stream to keep<input data-k="buffer_min" type="number" value="${c.buffer_min}"></label></div></div>
@@ -4382,7 +4389,7 @@ function drawCampBar() {
     <button type="button" class="chip chip-ic cb-opt" data-act="cbopts" aria-expanded="${!!S.cbOpen}" title="Clip settings" aria-label="Clip settings">${ic("sliders")}</button></div>
     <div class="cb-panel"${S.cbOpen ? "" : " hidden"}><div class="og">
       <div class="ob wide"><div class="ot">Clips${cur ? ` · for ${esc(cur.name)}` : ""}</div><div class="nsteps">
-        ${stepper("cb_max", "How many", r.max_clips, 1, 20, 1, "")}${stepper("cb_min", "Shortest", r.min_len, 5, 120, 5, "s")}${stepper("cb_maxlen", "Longest", r.max_len, 10, 180, 5, "s")}</div></div>
+        ${stepper("cb_max", "How many (0 = auto)", r.max_clips, 0, clipMax(), 1, "")}${stepper("cb_min", "Shortest", r.min_len, 5, 120, 5, "s")}${stepper("cb_maxlen", "Longest", r.max_len, 10, 180, 5, "s")}</div></div>
       <div class="ob cb-save"><p class="help">${cur ? `Clip settings are kept on ${esc(cur.name)}, wherever it's used.` : `For all of ${esc(c.name)}'s new clips: recordings, links and uploads.`}</p>
         <button type="button" class="btn primary" data-act="cbsave">${ic("check")}Save</button></div>
     </div></div>`);
@@ -4485,7 +4492,7 @@ function campRow(c, e, open) {
           <div class="cmp-two" style="margin-top:12px"><label class="f">Hashtags on its posts<input data-ck="${k}" data-f="hashtags" value="${esc(e.hashtags.map(t => "#" + t).join(" "))}" placeholder="#TheWeeknd #ad"></label>
             <div><span class="cmp-k">Colour on the Clips page</span><span class="cmp-colors" role="group" aria-label="Colour">${[0, 1, 2, 3, 4, 5].map(n => `<button class="cc${n}${n === e.color ? " on" : ""}" data-act="campcolor" data-key="${k}" data-n="${n}" title="Colour ${n + 1}" aria-label="Colour ${n + 1}"></button>`).join("")}</span></div></div></section>
         <details class="cmp-sec cmp-fold" id="rules-${k}"><summary><h4>${ic("sliders")}Clip rules</h4><span>Length and how many</span></summary>
-          <div class="cmp-rules">${num("min_len", "Shortest", "s", 5, 120)}${num("max_len", "Longest", "s", 10, 180)}${num("max_clips", "Per video", "clips", 1, 20)}${num("live_per_hour", "Per hour live", "clips", 1, 60)}${num("min_score", "Lowest score", "/100", 0, 100)}</div>
+          <div class="cmp-rules">${num("min_len", "Shortest", "s", 5, 120)}${num("max_len", "Longest", "s", 10, 180)}${num("max_clips", "Per video (0 = auto)", "clips", 0, clipMax())}${num("live_per_hour", "Per hour live", "clips", 1, 60)}${num("min_score", "Lowest score", "/100", 0, 100)}</div>
           <label class="f" style="margin-top:14px">What to look for<textarea class="cmp-focus" data-ck="${k}" data-r="focus" maxlength="300" rows="2" placeholder="e.g. Moments where he talks about trading or reacts to a big win. Skip swearing.">${esc(r.focus)}</textarea></label></details>
       </div></div>
       <div class="cmp-foot">${e.url ? `<a class="btn sm ghost" href="${esc(e.url)}" target="_blank" rel="noopener">Open ${ic("upright")}</a>` : ""}
@@ -4534,7 +4541,7 @@ function campStartDlg(c, e) {
       ${c.channel && !live && !rec ? opt("wait", `Record as soon as ${esc(c.name)} goes live`, c.auto_watch ? "Auto-record is already on. It records this campaign whenever they go live." : "Turns on auto-record: PeakCut checks every few minutes and starts on its own.") : ""}
       ${opt("link", "Clip a video", "A past stream or a video from YouTube, Twitch or Kick.", `<input class="st-url" id="st_url" type="url" placeholder="Paste the video link" autocomplete="off" aria-label="Video link">`)}</div>
     <h3>What you'll get <button type="button" class="st-change" data-act="campgorules" data-key="${esc(e.key)}">Change</button></h3>
-    <div class="st-sum"><span>${r.min_len}–${r.max_len} s clips</span><span>Up to ${r.max_clips} a video</span><span>Score ${r.min_score}+</span>
+    <div class="st-sum"><span>${r.min_len}–${r.max_len} s clips</span><span>${r.max_clips ? `Up to ${r.max_clips} a video` : "Auto: as many strong moments as found"}</span><span>Score ${r.min_score}+</span>
 <span>${pos}</span>${e.overlay_text ? `<span>“${esc(e.overlay_text)}”</span>` : ""}${e.hashtags.length ? `<span>${esc(e.hashtags.slice(0, 4).map(t => "#" + t).join(" "))}</span>` : ""}</div>
     ${r.focus ? `<p class="st-focus">Looking for: ${esc(r.focus)}</p>` : ""}
     <h3>Then</h3><ol class="st-next"><li>PeakCut listens to the stream or video and picks the moments that fit these rules.</li>
@@ -6035,6 +6042,34 @@ async function saveSettings() { const d = {}; $$("#sform [data-s]").forEach(i =>
 /* ============================================================ clip editor */
 const thumbGrid = (list, jid, cid = "") => `<div class="thumb-grid">${(list || []).map(t => `<button type="button" class="thumb-opt" data-act="pickthumb" data-file="${esc(t.file)}" data-j="${esc(jid)}" data-c="${esc(cid)}" aria-label="Use this ${t.format === "tall" ? "vertical" : "wide"} thumbnail"><img src="/media/${esc(jid)}/${esc(t.file)}" alt="" loading="lazy"><span>${t.format === "tall" ? "Vertical" : "Wide"} · ${fmt(t.time)}</span></button>`).join("")}</div>`;
 function openJobThumbs(jid) { D.tj = jid; drawJobThumbs(); $("#thumbdlg").showModal(); }
+async function openGaming(jid) {
+  const dlg = $("#gamingdlg");
+  dlg.innerHTML = `<div class="dlg"><h2>Gaming timeline</h2><p class="sub">Loading the events…</p></div>`;
+  dlg.showModal();
+  try {
+    const data = await api(`/api/jobs/${encodeURIComponent(jid)}/gaming`);
+    const tl = data.timeline || {}, sum = data.summary || {}, col = data.collections || {};
+    const ev = (tl.events || []).map(e => `<tr><td>${fmt(e.start)}–${fmt(e.end)}</td><td>${esc(e.kind)}${e.label && e.label !== e.kind ? " · " + esc(e.label) : ""}${e.phase ? " · phase " + esc(e.phase) : ""}</td><td>${Math.round((e.confidence || 0) * 100)}%</td><td>${esc((e.evidence || []).join("; "))}</td></tr>`).join("");
+    const att = (tl.attempts || []).map(a => `<tr><td>${esc(a.number)}</td><td>${fmt(a.start)}–${fmt(a.end)}</td><td>${esc(a.outcome)}</td><td>${esc(a.highest_phase || 0)}</td><td>${Math.round((a.confidence || 0) * 100)}%</td></tr>`).join("");
+    const outs = new Map(((data.outputs) || []).map(o => [o.encounter, o]));
+    const enc = (tl.encounters || []).map(e => {
+      const o = outs.get(e.id), status = o ? `<span class="pill">${esc(o.status || "queued")} · 16:9</span> ` : "";
+      return `<tr><td>${esc(e.boss)}${(+e.confidence || 0) < 0.55 ? ' <span class="sub">(review)</span>' : ""}</td><td>${fmt(e.start)}–${fmt(e.end)}</td><td>${(e.attempts || []).length}</td><td>${Math.round((e.confidence || 0) * 100)}%${e.support != null ? ` · support ${Math.round((e.support || 0) * 100)}%` : ""}${e.method ? ` · ${esc(e.method)}` : ""}</td><td>${status}<button class="btn sm" data-act="gamingfull" data-j="${jid}" data-eid="${esc(e.id)}">${o ? "Re-render" : "Full video"}</button></td></tr>`;
+    }).join("");
+    const counts = Object.entries(col).filter(([, v]) => Array.isArray(v)).map(([k, v]) => `${esc(k)}: ${v.length}`).join(" · ");
+    const collRows = Object.entries(col).filter(([, v]) => Array.isArray(v)).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${v.length ? `<button class="btn sm" data-act="gamingmake" data-j="${jid}" data-c="${esc(k)}">Make clips</button>` : ""}</td></tr>`).join("");
+    dlg.innerHTML = `<div class="dlg"><div class="ce3-head"><div><b>Gaming timeline</b><span>${esc(sum.game || "Unknown game")} · ${esc(sum.genre || "generic")} · ${sum.events || 0} events · ${sum.attempts || 0} attempts · ${sum.encounters || 0} encounters</span></div><button class="btn icon ghost sm" data-act="closegaming" aria-label="Close">${ic("x")}</button></div>
+      <p class="sub" style="margin:0">Measured and labelled evidence only. ${counts ? "Collections: " + counts : ""}</p>
+      ${ev ? `<div class="tbl" style="max-height:42vh;overflow:auto"><table><thead><tr><th>Time</th><th>Event</th><th>Confidence</th><th>Evidence</th></tr></thead><tbody>${ev}</tbody></table></div>` : `<p class="sub">No gaming events yet${sum.needs_review ? " (some need review)" : ""}.</p>`}
+      ${att ? `<h3>Attempts</h3><div class="tbl"><table><thead><tr><th>#</th><th>Time</th><th>Outcome</th><th>Phase</th><th>Confidence</th></tr></thead><tbody>${att}</tbody></table></div>` : ""}
+      ${enc ? `<h3>Encounters</h3><div class="tbl"><table><thead><tr><th>Boss</th><th>Time</th><th>Attempts</th><th>Confidence</th><th></th></tr></thead><tbody>${enc}</tbody></table></div>` : ""}
+      ${collRows ? `<h3>Collections</h3><div class="tbl"><table><thead><tr><th>Collection</th><th>Moments</th><th></th></tr></thead><tbody>${collRows}</tbody></table></div>` : ""}
+      <p class="sub" style="margin:4px 0 0">Supported encounters are made automatically as Full Encounter videos (16:9, chronological, never cut down to a Short). Full video re-renders one. ${data.vision?.note || ""}</p>
+      <div class="dlg-foot"><button class="btn" data-act="closegaming">Close</button></div></div>`;
+  } catch (e) {
+    dlg.innerHTML = `<div class="dlg"><h2>Gaming timeline</h2><p class="err">${esc(e.message || "Could not read the timeline.")}</p><div class="dlg-foot"><button class="btn" data-act="closegaming">Close</button></div></div>`;
+  }
+}
 function drawJobThumbs() {
   const j = jobOf(D.tj), dlg = $("#thumbdlg"); if (!j) return;
   const cur = j.thumb_choice ? `/media/${j.id}/${esc(j.thumb_choice)}` : "";
@@ -6408,6 +6443,25 @@ document.addEventListener("click", async e => {
     if (a === "closedlg") return $("#clipdlg").close();
     if (a === "closethumbs") return $("#thumbdlg").close();
     if (a === "jobthumbs") return openJobThumbs(d.j);
+    if (a === "gaming") return openGaming(d.j);
+    if (a === "closegaming") return $("#gamingdlg").close();
+    if (a === "gamingmake") {
+      try {
+        const r = await send(`/api/jobs/${encodeURIComponent(d.j)}/gaming/collections/${encodeURIComponent(d.c)}`, {count: 0});
+        $("#gamingdlg").close();
+        toast(`${r?.queued || 0} clip${(r?.queued || 0) === 1 ? "" : "s"} queued for the renderer.`, "ok");
+        return tick();
+      } catch (e) { return toast(e.message, "bad"); }
+    }
+    if (a === "gamingfull") {
+      // The Full Encounter output type: the whole encounter kept intact, rendered wide, separate from Shorts.
+      try {
+        const r = await send(`/api/jobs/${encodeURIComponent(d.j)}/gaming/encounters/${encodeURIComponent(d.eid)}/render`, {});
+        if (r?.confidence != null && r.confidence < 0.55) toast("Full video queued — boundaries were uncertain, so check it once it is made.", "ok");
+        else toast("Full encounter video queued for the renderer.", "ok");
+        return tick();
+      } catch (e) { return toast(e.message, "bad"); }
+    }
     if (a === "fixgame") {
       const j = jobOf(d.j), dlg = $("#formdlg"); if (!j) return;
       const srcName = {video: "the game you set for this video", manual: "your correction", creator: "the streamer", title: "the title", vision: "the picture", hud: "the on-screen text"}[j.analysis?.source] || "the video";

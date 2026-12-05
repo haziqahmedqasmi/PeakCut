@@ -61,7 +61,7 @@ def analyze(job: dict, source, duration: float, audio, lo: int, hi: int, log=pri
     if result.get("ok") and opts.get("visual_ai", True) and not result.get("ai_tried"):
         try:
             seen = visionai.classify(source, result["events"], title=job.get("title") or "",
-                                     known_game=job.get("game") or "")
+                                     known_game=job.get("game") or "", log=log)
         except Exception as e:  # noqa: BLE001 - a failed second look leaves the first pass alone
             seen = None
             log(f"Gameplay: the vision pass was skipped ({str(e)[-100:]})")
@@ -122,14 +122,22 @@ def analyze(job: dict, source, duration: float, audio, lo: int, hi: int, log=pri
         "tokens": tokens,
         "cached": bool(result.get("cached")),
         "note": result.get("note", ""),
+        # the raw measured signals, for the gaming engine's evidence-stamped picture read. None when the
+        # analysis came from the cache (its numbers are not kept, only its events).
+        "signals": result.get("signals") if result.get("ok") else None,
     }
 
 
-def clips(job: dict, analysis: dict, duration: float, game: str | None = None) -> list[dict]:
-    """The video's visual clip candidates, with boundaries and copy, best first."""
+def clips(job: dict, analysis: dict, duration: float, game: str | None = None, words=None) -> list[dict]:
+    """The video's visual clip candidates, with boundaries and copy, best first.
+
+    `words` (the transcript, when there is one) lets the picker notice that a burst of picture is
+    somebody talking rather than fighting; it never invents a speech event.
+    """
     opts = job.get("options") or {}
     return highlights.candidates(
         analysis.get("events") or [], duration,
         int(opts.get("min_len", 15)), int(opts.get("max_len", 60)),
         game=game or (analysis.get("game") or {}).get("name"),
+        words=words,
     )

@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, gameplay, gameid, games, hashtags, highlights, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, facecam, fetch_model, gameplay, gameid, games, gaming, hashtags, highlights, load, media, quality, render, roman, safe, templates, titles, transcribe, usage, voice
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -106,18 +106,22 @@ _live_q: "queue.Queue" = queue.Queue()   # live clips never wait behind a long v
 _jobs: dict = {}
 _by_user: dict = {}                       # user -> {job id: job}: listing one person's videos never scans everyone's
 _lock = threading.RLock()
+# Full-length encodes are CPU-heavy. The shared render pool may have several tasks; this gate keeps at
+# most a small number of long x264 encodes running together (Shorts renders are unaffected).
+_long_gate = threading.BoundedSemaphore(max(1, int(getattr(config, "LONG_RENDER_WORKERS", 2))))
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
-DEFAULTS = {"max_clips": 5, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
+DEFAULTS = {"max_clips": 0, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
             "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
             "lang": "en",        # lang: the language spoken
             "visual": True,      # watch the picture, so silent gameplay still gets clips
             "visual_ai": True,   # one optional vision call to name the game and label the moments
             "game": "",          # the game the person typed for this video, if detection is not trusted
+            "genre": "",         # optional gaming genre profile ("" = choose from the game)
             "template": "", "cap_lang": ""}   # cap_lang: the captions' language ("" is the language spoken)
 
 
-LIMITS = {"max_clips": (1, 20), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 2160)}
+LIMITS = {"max_clips": (0, config.MAX_CLIPS_CEILING), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 2160)}
 
 
 def clean_options(options) -> dict:
@@ -134,6 +138,11 @@ def clean_options(options) -> dict:
             continue
         if k == "game":                                # optional: a name PeakCut has not heard of is still allowed
             out[k] = gameid.clean_name(v)
+            continue
+        if k == "genre":                               # optional: one of the gaming profiles, or auto
+            v = str(v or "").strip().lower()
+            keys = {g["key"] for g in gaming.profiles.all_genres()}
+            out[k] = v if v in keys else ""
             continue
         if k not in DEFAULTS or v in ("", None):
             continue
@@ -498,6 +507,250 @@ def copy_clip(jid, cid, changes: dict):
         save(job)
         raise
     return new["id"]
+
+
+def add_clip(jid: str, data: dict):
+    """Append a new clip from a gaming collection and queue it for the existing renderer.
+
+    This is used only by an explicit user action. It never publishes; `asked` keeps auto-post from
+    treating the collection clip as a freshly found one.
+    """
+    job = _jobs.get(jid)
+    if not job:
+        raise ValueError("That video is not here any more.")
+    opts = job.get("options") or {}
+    a = max(0.0, float(data.get("start", 0)))
+    b = max(a + 1.0, float(data.get("end", a + int(opts.get("min_len", 15)))))
+    mn, mx = int(opts.get("min_len", 15)), int(opts.get("max_len", 60))
+    if b - a < mn:
+        b = a + mn
+    if b - a > mx:
+        b = a + mx
+    cid = "g" + uuid.uuid4().hex[:8]
+    while any(c["id"] == cid for c in job["clips"]):
+        cid = "g" + uuid.uuid4().hex[:8]
+    clip = {"id": cid, "start": round(a, 2), "end": round(b, 2), "status": "queued", "version": 0,
+            "title": str(data.get("title") or "Gaming moment")[:100],
+            "description": str(data.get("description") or "")[:2000],
+            "hashtags": [str(t)[:40] for t in (data.get("hashtags") or [])][:8],
+            "hook": str(data.get("hook") or "")[:64], "score": int(data.get("score") or 50),
+            "style": opts.get("style", DEFAULTS["style"]), "layout": opts.get("layout", DEFAULTS["layout"]),
+            "captions": bool(data.get("captions", False)), "asked": True,
+            "collection": str(data.get("collection") or "gaming")[:30]}
+    if opts.get("look"):
+        clip["look"] = dict(opts["look"])
+        clip["template"] = opts.get("template", "")
+    with _lock:
+        job["clips"].append(clip)
+        save(job)
+    _q.put(("clip", jid, cid))
+    return clip
+
+
+def add_long(jid: str, data: dict, *, clip_id: str | None = None, enqueue: bool = True) -> dict:
+    """Append a full-length (encounter) clip and queue it for the wide renderer.
+
+    This is the Full Encounter output type. It is an explicit user action or an automatic selection,
+    never publishes, and is deliberately NOT bounded by the Shorts `max_len` setting: a whole boss
+    fight is kept whole. `enqueue=False` lets a job render it inside its own run (the auto path);
+    `clip_id` makes the output name deterministic.
+    """
+    job = _jobs.get(jid)
+    if not job:
+        raise ValueError("That video is not here any more.")
+    opts = job.get("options") or {}
+    a = max(0.0, float(data.get("start", 0)))
+    b = float(data.get("end", a + 60.0))
+    dur = float(job.get("duration") or 0)
+    if dur > 0:
+        b = min(b, dur)
+    if b - a < 30.0:                             # a whole encounter is at least 30 s; anything shorter is a Short
+        raise ValueError("That encounter is too short to be a full-length video.")
+    kind = str(data.get("kind") or "encounter")[:30]
+    is_boss = kind == "encounter"
+    cid = str(clip_id or ("e" + uuid.uuid4().hex[:8]))[:24]
+    while any(c["id"] == cid for c in job["clips"]):
+        cid = (cid + "x")[:24]
+    clip = {"id": cid, "start": round(a, 2), "end": round(b, 2), "status": "queued", "version": 0,
+            "long": True, "kind": kind, "format": "wide", "captions": False,
+            "asked": True,
+            "title": str(data.get("title") or ("Full encounter" if is_boss else "Story Sequence"))[:120],
+            "description": str(data.get("description") or "")[:2000],
+            "hashtags": [str(t)[:40] for t in (data.get("hashtags") or [])][:8],
+            "hook": str(data.get("hook") or "")[:64],
+            "score": int(data.get("score") or 60),
+            "encounter": str(data.get("encounter_id") or "")[:40],
+            "sequence": str(data.get("sequence_id") or "")[:40],
+            "collection": str(data.get("collection") or ("encounters" if is_boss else "story"))[:30],
+            "confidence": round(float(data.get("confidence") or 0.0), 3),
+            "needs_review": bool(data.get("needs_review")),
+            "style": opts.get("style", DEFAULTS["style"]), "layout": "fit"}
+    with _lock:
+        job["clips"].append(clip)
+        save(job)
+    if enqueue:
+        _q.put(("clip", jid, cid))
+    return clip
+
+
+def _long_spans(job) -> list:
+    return [(float(c.get("start", 0)), float(c.get("end", 0)))
+            for c in (job.get("clips") or []) if c.get("long")]
+
+
+def auto_encounter_clips(job, records, *, sequences=None) -> list:
+    """Append a Full Encounter clip for each supported encounter (no queueing, no rendering).
+
+    Selection is structural (`gaming/encounters.auto_select`): bounded, supported encounters only,
+    capped by `PEAKCUT_MAX_AUTO_ENCOUNTERS`. When independent sequences are supplied, only the records
+    classified as a Boss/Gauntlet sequence are rendered, using the sequence's corrected boundaries — so
+    a story chapter never becomes a Boss Full Encounter. An existing long output covering most of the
+    same span is not made again (so re-running a job does not duplicate videos).
+    """
+    if not getattr(config, "AUTO_FULL_ENCOUNTER", True):
+        return []
+    from .gaming import encounters as enc_tools
+    source_records = list(records or [])
+    if sequences:
+        from .gaming import sequences as seq_tools
+        by_id = {str(e.get("id")): e for e in source_records if e.get("id")}
+        selected = []
+        for seq in sequences or ():
+            if seq.get("kind") not in seq_tools.BOSS_KINDS and seq.get("kind") != "gauntlet":
+                continue
+            rec = dict(by_id.get(str(seq.get("encounter") or "")) or {})
+            rec.update({
+                "start": float(seq.get("start", 0)), "end": float(seq.get("end", 0)),
+                "boss": str(seq.get("title") or rec.get("boss") or "Boss encounter"),
+                "confidence": float(seq.get("confidence") or rec.get("confidence") or 0.55),
+                "evidence": list(seq.get("evidence") or rec.get("evidence") or []),
+                "needs_review": bool(seq.get("needs_review", True)),
+                "sequence": str(seq.get("id") or ""),
+            })
+            rec.setdefault("support", max(0.5, float(seq.get("confidence") or 0.55)))
+            rec.setdefault("won", seq.get("kind") in ("boss_encounter", "gauntlet"))
+            selected.append(rec)
+        source_records = selected
+    picks = enc_tools.auto_select(source_records, cap=config.MAX_AUTO_ENCOUNTERS,
+                                  min_support=config.AUTO_ENCOUNTER_MIN_SUPPORT)
+    spans = _long_spans(job)
+    made = []
+    for enc in picks:
+        a, b = float(enc.get("start", 0)), float(enc.get("end", 0))
+        if b - a < 30.0:
+            continue
+        if any(min(b, eb) - max(a, ea) >= 0.7 * max(1.0, b - a) for ea, eb in spans):
+            continue                                   # an existing output already covers this encounter
+        name = str(enc.get("boss") or "Full encounter")[:80]
+        tags = [t for t in games.tags_of(name)[:2] if t]
+        support = float(enc.get("support") or 0)
+        try:
+            clip = add_long(job["id"], {
+                "start": a, "end": b, "title": f"Full encounter – {name}"[:120],
+                "description": ("The whole encounter in order, kept intact (not edited down to a Short): "
+                                + "; ".join(str(x) for x in (enc.get("evidence") or [])))[:1800],
+                "hook": name, "hashtags": tags,
+                "encounter_id": str(enc.get("id", "")), "collection": "encounters",
+                "sequence_id": str(enc.get("sequence") or ""),
+                "confidence": float(enc.get("confidence") or 0),
+                "needs_review": bool(enc.get("needs_review")),
+                "score": int(min(95, 55 + 40 * support)),
+            }, clip_id=f"enc{len(made) + 1:02d}", enqueue=False)
+        except ValueError:
+            continue                                   # e.g. clamped below 30 s at the very end of the video
+        spans.append((a, b))
+        made.append(clip)
+    return made
+
+
+def auto_sequence_clips(job, records) -> list:
+    """Append Story Sequence clips for supported story/journey/epilogue sequences (no queueing).
+
+    Independent of `auto_encounter_clips`: the Story cap is its own, and story footage never takes a
+    Boss Full Encounter slot. Off by default (`PEAKCUT_AUTO_STORY=0`) so existing jobs keep exactly the
+    outputs they had; an explicit caller or setting enables it.
+    """
+    if not getattr(config, "AUTO_STORY", False) or not getattr(config, "SEQUENCES", True):
+        return []
+    from .gaming import sequences as seq_tools
+    picks = seq_tools.select_outputs(records or []).get("story") or []
+    spans = _long_spans(job)
+    made = []
+    for seq in picks:
+        a, b = float(seq.get("start", 0)), float(seq.get("end", 0))
+        if b - a < max(30.0, float(getattr(config, "AUTO_STORY_MIN_SEC", 45.0))):
+            continue
+        if any(min(b, eb) - max(a, ea) >= 0.7 * max(1.0, b - a) for ea, eb in spans):
+            continue
+        title = str(seq.get("title") or "Story Sequence")[:100]
+        try:
+            clip = add_long(job["id"], {
+                "start": a, "end": b, "kind": "story", "format": "wide",
+                "title": f"Story – {title}"[:120],
+                "description": ("A complete story sequence, kept intact: "
+                                + "; ".join(str(x) for x in (seq.get("evidence") or [])))[:1800],
+                "hook": title, "hashtags": [], "sequence_id": str(seq.get("id", "")),
+                "collection": "story", "confidence": float(seq.get("confidence") or 0),
+                "needs_review": bool(seq.get("needs_review")),
+                "score": int(min(95, 55 + 40 * float(seq.get("confidence") or 0))),
+            }, clip_id=f"story{len(made) + 1:02d}", enqueue=False)
+        except ValueError:
+            continue
+        spans.append((a, b))
+        made.append(clip)
+    return made
+
+
+def clip_budget(clip) -> int:
+    """Seconds of wall clock a clip may use before it is failed.
+
+    Shorts keep the flat CLIP_MINUTES. A full-length render is given LONG_RENDER_FACTOR minutes per
+    minute of video (3030 s of a 30-minute encounter gets 120 minutes), so a long encode is not killed
+    in the middle while a frozen one still fails.
+    """
+    if clip.get("long"):
+        span = max(0.0, float(clip.get("end", 0)) - float(clip.get("start", 0))) / 60.0
+        return 60 * int(max(CLIP_MINUTES, span * float(getattr(config, "LONG_RENDER_FACTOR", 4))))
+    return 60 * CLIP_MINUTES
+
+
+def render_long_one(job, clip, words):
+    """Render a full-length (encounter) clip as a wide, source-preserving video. No Shorts overlays,
+    no duration clamp, no captions (the source's own audio and picture are kept)."""
+    d = Path(job["dir"])
+    clip["status"] = "rendering"
+    save(job)
+    try:
+        src = Path(clip.get("src") or job.get("source_path") or "") if (clip.get("src") or job.get("source_path")) else None
+        if not src or not src.is_file():
+            raise RuntimeError("The whole video is needed to make a full-length encounter, and it is not here "
+                               "any more (it may have been tidied away). Add the video again.")
+        clip["end"] = min(float(clip["end"]), float(job.get("duration") or clip["end"]))
+        out_w, out_h = render.profile_size(job.get("width"), job.get("height"),
+                                           getattr(config, "LONG_RENDER_PROFILE", "1080"))
+        with _long_gate:
+            out = render.render_full(src, d / "clips", clip["id"], clip["start"], clip["end"],
+                                     out_w=out_w, out_h=out_h,
+                                     timeout=clip_budget(clip), title=clip.get("title") or "",
+                                     description=clip.get("description") or "")
+        clip.update(out, status="done", version=clip.get("version", 0) + 1, error=None)
+        post = {k: clip[k] for k in ("title", "description", "hashtags", "start", "end", "score") if k in clip}
+        post.update({k: clip.get(k) for k in ("long", "kind", "format", "encounter", "sequence", "collection") if clip.get(k) is not None})
+        post["confidence"], post["needs_review"] = clip.get("confidence"), bool(clip.get("needs_review"))
+        (d / "clips" / f"{clip['id']}.json").write_text(json.dumps(post, indent=1), encoding="utf-8")
+        if clip["version"] == 1:
+            clip.setdefault("made_at", time.time())
+            creators.log(job["creator"], f"Full encounter ready: {clip['title'] or clip['id']}")
+            save(job)
+            for fn in on_clip_ready:
+                try:
+                    fn(job, clip)
+                except Exception:  # noqa: BLE001
+                    traceback.print_exc()
+    except Exception as e:  # noqa: BLE001
+        clip.update(status="error", error=safe.friendly(e, 400))
+        creators.log(job["creator"], f"Full encounter failed: {safe.friendly(e, 200)}")
+    save(job)
 
 
 def restyle():
@@ -882,10 +1135,10 @@ def _wait_for_clips(job, futures, began, workers):
                 f.result()
                 continue
             t = began.get(clip["id"])
-            if (t and time.time() - t > CLIP_MINUTES * 60) or (not t and given_up >= workers):
+            if (t and time.time() - t > clip_budget(clip)) or (not t and given_up >= workers):
                 given_up += 1
                 clip.update(status="error", error=late)
-                creators.log(job["creator"], f"Clip stopped after {CLIP_MINUTES:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
+                creators.log(job["creator"], f"Clip stopped after {clip_budget(clip) // 60:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
                 save(job)
                 continue
             still.append((f, clip))
@@ -1260,8 +1513,13 @@ def _run_job(job):
         # long videos, and styles that zoom in (they need more than 1080p): only each clip's stretch is fetched,
         # at that quality, never the whole video
         pieces = span > LONG_VIDEO or meta["duration"] <= 0 or int(o["quality"]) > 1080
-        if not pieces:  # shorter video: fetch all of it in the background while the audio is worked on
-            video = fetch.submit(media.download, src["url"], d, int(o["quality"]))
+        # Watching the picture needs the whole video on this machine. Even a long link is downloaded whole in the
+        # background when "Watch the picture" is on, so the gameplay pass really watches it (at most 1080p; the
+        # audio is still worked on at the same moment, and a failed download never holds the video up).
+        whole_for_visual = bool(o.get("visual", True)) and config.DOWNLOAD_WHOLE_VISUAL
+        if not pieces or whole_for_visual:
+            video = fetch.submit(media.download, src["url"], d,
+                                 int(o["quality"]) if not pieces else min(1080, int(o["quality"])))
         seen = [-1.0]
 
         def got(p):                       # the bar moves in whole percents: no need to save the file a hundred times a second
@@ -1295,18 +1553,37 @@ def _run_job(job):
     # action, flashes and results screens are found in the picture, sharp impacts in the sound. It runs only when
     # the whole video is on this machine (an upload or a recording); a long link fetched in pieces is left as it was.
     visual, vclips = {"ok": False, "events": []}, []
+    vclips_spoken = False          # the picture pass is run again once the transcript of a part exists
     total = job["duration"] or span
-    if src["type"] == "url" and not pieces:
-        # a short link is downloaded whole in the background already. Give it a short grace period rather than
-        # holding up the transcript for a long download; if it isn't ready, the words still make the video.
-        try:
-            whole = video.result(timeout=5)
-            if whole:
-                job["source_path"] = str(whole)
-        except TimeoutError:
-            notes.append("The video was still downloading, so this pass used the words only.")
-        except Exception as e:  # noqa: BLE001 - the download is retried later, and words still work
-            notes.append(f"Video download failed once ({str(e)[-80:]})")
+    if src["type"] == "url":
+        want_whole = (not pieces) or (bool(o.get("visual", True)) and config.DOWNLOAD_WHOLE_VISUAL)
+        if want_whole:
+            if not pieces:
+                # a short link is downloaded whole in the background already. Give it a short grace period rather
+                # than holding up the transcript for a long download; if it isn't ready, the words still make it.
+                try:
+                    whole = video.result(timeout=5)
+                    if whole:
+                        job["source_path"] = str(whole)
+                except TimeoutError:
+                    notes.append("The video was still downloading, so this pass used the words only.")
+                except Exception as e:  # noqa: BLE001 - the download is retried later, and words still work
+                    notes.append(f"Video download failed once ({str(e)[-80:]})")
+            else:
+                # a long link being watched (visual on): the picture pass needs the whole video, so wait for the
+                # download that is already running beside the audio. The wait is bounded so a stalled download
+                # cannot hang the job; a failed or too-slow download never holds the video up.
+                wait = max(1800.0, min(6 * 3600.0, span * 3 + 600))
+                try:
+                    whole = video.result(timeout=wait)
+                    if whole:
+                        job["source_path"] = str(whole)
+                    else:
+                        notes.append("The video did not finish downloading, so this pass used the words only.")
+                except TimeoutError:
+                    notes.append("The whole video was still downloading, so this pass used the words only.")
+                except Exception as e:  # noqa: BLE001 - words still make the video
+                    notes.append(f"The whole video could not be downloaded ({str(e)[-80:]}); the words still make it.")
     if o.get("visual", True):
         _set(job, stage="Watching the gameplay", progress=max(job["progress"], 0.05))
         try:
@@ -1475,13 +1752,26 @@ def _run_job(job):
         if not forcing:
             words += [dict(w, s=round(w["s"] + shift, 2), e=round(w["e"] + shift, 2)) for w in bw]
             (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
+        if vclips and not vclips_spoken and words:
+            # The picture pass runs once more with the transcript in hand: a burst that is mostly
+            # somebody talking is a cutscene or a conversation, not combat, however the picture moves.
+            try:
+                spoken = gameplay.clips(job, visual, total, game, words=words)
+                if spoken:
+                    vclips = spoken
+            except Exception:      # noqa: BLE001 - the picture pass without words still works
+                pass
+            vclips_spoken = True
         _set(job, stage=("Looking closely for the best moments" if forcing else "Finding the best moments") + where, word_count=len(words))
-        left = int(o["max_clips"]) - len(job["clips"])
-        if left <= 0:
+        target = int(o["max_clips"])
+        left = (target - len(job["clips"])) if target > 0 else 10 ** 6
+        if target > 0 and left <= 0:
             job["done_blocks"] = bi + 1
             save(job)
             continue
-        quota = max(1, math.ceil(left / (len(blocks) - bi)))
+        # A target of 0 means auto: let each block return its strong moments; duplicate and overlap checks
+        # plus the resource policy bound the total. A positive target is split across the remaining blocks.
+        quota = max(1, math.ceil(left / (len(blocks) - bi))) if target > 0 else 8
         s0 = int((a - lo) / 16000)
         found, ai = [], {}
         if len(bw) >= 8:
@@ -1518,14 +1808,61 @@ def _run_job(job):
                 else:
                     keep.append(c)
             found = keep
-        for c in found:
+        if getattr(config, "SHORTS_STRICT", False) and found:
+            # Honest action/story gate: no menu/results "clean win", no dialogue labelled as combat, no
+            # duplicate conversation twins. The trace is stored on the job for later review.
+            found, trace = highlights.filter_outputs(found, words=bw)
+            for row in trace:
+                row["block"] = [round(a / 16000.0, 2), round(b / 16000.0, 2)]
+                row["ai_model"] = ai.get("model")
+                row["ai_status"] = "answered" if ai.get("model") else "unavailable/visual-only"
+            job.setdefault("selection_trace", []).extend(trace[:200])
+            notes.append(f"Shorts quality gate: {len(found)} kept, {sum(1 for x in trace if not x.get('accepted'))} filtered.")
+        # The spans of this batch before any snapping, so a snapped edge never runs into a neighbour.
+        batch_spans = [(round(float(x["start"]) + shift, 2), round(float(x["end"]) + shift, 2)) for x in found]
+        for idx, c in enumerate(found):
             # A visual clip is silent by default. If people talk over it, captions come back: accessibility is
             # not lost just because the moment was found in the picture.
             spoken = bool(c.get("visual")) and any(
                 float(w.get("s", 0)) <= float(c["end"]) and float(w.get("e", 0)) >= float(c["start"]) for w in bw)
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
-                     end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"],
-                     captions=((spoken or not c.get("visual")) and o.get("captions", True)),
+                     end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"])
+            # Do not cut a conversation in the middle: move the edges onto word/sentence boundaries when
+            # people are talking over this moment. Never past max_len, the video, or a neighbouring clip
+            # (Shorts must stay independent, never covering the same moment twice).
+            if words and o.get("captions", True):
+                base_s, base_e = float(c["start"]), float(c["end"])
+                others = [sp for j, sp in enumerate(batch_spans) if j != idx]
+                others += [(float(x["start"]), float(x["end"])) for x in job["clips"] if not x.get("long")]
+                prev_end = max([e for s, e in others if e <= base_s + 0.01] or [0.0])
+                after = [s for s, e in others if s >= base_e - 0.01]
+                sn = highlights.snap_to_speech({"start": base_s, "end": base_e}, words,
+                                               max_len=int(o["max_len"]))
+                sn_s = max(float(sn["start"]), prev_end, 0.0)
+                sn_e = float(sn["end"])
+                if after:
+                    sn_e = min(sn_e, min(after))
+                sn_e = min(sn_e, float(total or sn_e))
+                if sn_s < sn_e and sn_e - sn_s >= float(o["min_len"]):
+                    c["start"], c["end"] = round(sn_s, 2), round(sn_e, 2)
+            # The title model only ever read words, so before a pronoun is allowed to stand the clip's
+            # own voice is checked — and only when somebody is actually talking in it (music and game
+            # sound are not a voice). Anything unsure, mixed up or contradictory goes neutral: a wrong
+            # "he" on a clip where the voice sounds feminine is exactly what must not ship.
+            if c.get("title") or c.get("hook"):
+                pres = None
+                said = any(float(w.get("s", 0)) < float(c["end"]) and float(w.get("e", 0)) > float(c["start"])
+                           for w in words)
+                if audio is not None and said:
+                    try:
+                        pres = voice.for_span(audio, float(c["start"]), float(c["end"]))
+                    except Exception:  # noqa: BLE001 - no estimate beats a wrong one
+                        pres = None
+                try:
+                    titles.apply_clip(c, pres)
+                except Exception:      # noqa: BLE001 - wording must never stop a clip being made
+                    pass
+            c.update(captions=((spoken or not c.get("visual")) and o.get("captions", True)),
                      status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", ""))
@@ -1546,6 +1883,43 @@ def _run_job(job):
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
         save(job)
+
+    # Gaming intelligence is an additive timeline beside the existing result. It never changes the
+    # Shorts selection or publishing; supported encounters also get a separate Full Encounter video.
+    if config.GAMING:
+        try:
+            report = gaming.analyze(job, visual=visual, words=words, audio=audio, lo=lo, hi=hi, game=game,
+                                    log=notes.append)
+            job["gaming"] = {"ok": bool(report.get("ok")), "cached": bool(report.get("cached")),
+                             **{k: report.get(k) for k in ("events", "attempts", "encounters", "sequences",
+                                                           "sequence_kinds", "game", "genre", "profile", "needs_review")}}
+            full = []
+            if config.AUTO_FULL_ENCOUNTER:
+                try:
+                    full = auto_encounter_clips(job, report.get("encounter_records") or [],
+                                                sequences=report.get("sequence_records") or [])
+                    for clip in full:
+                        began[clip["id"]] = time.time()
+                        futures.append((renders.submit(ctx.bind(render_long_one), job, clip, list(words)), clip))
+                    if full:
+                        notes.append(f"Full encounter video(s) queued: {len(full)} of "
+                                     f"{len(report.get('encounter_records') or [])} detected encounter(s).")
+                except Exception as e:  # noqa: BLE001 - the Shorts are still made
+                    notes.append(f"Full encounter videos could not be queued ({str(e)[-120:]})")
+            if getattr(config, "AUTO_STORY", False):
+                try:
+                    stories = auto_sequence_clips(job, report.get("sequence_records") or [])
+                    for clip in stories:
+                        began[clip["id"]] = time.time()
+                        futures.append((renders.submit(ctx.bind(render_long_one), job, clip, list(words)), clip))
+                    if stories:
+                        notes.append(f"Story sequence video(s) queued: {len(stories)}.")
+                except Exception as e:  # noqa: BLE001 - the Shorts are still made
+                    notes.append(f"Story sequence videos could not be queued ({str(e)[-120:]})")
+            save(job)
+        except Exception as e:  # noqa: BLE001 - the clips are still made
+            notes.append(f"Gaming analysis was skipped ({str(e)[-120:]})")
+
     if futures:
         _set(job, stage="Finishing the clips", progress=max(job["progress"], 0.92))
     _wait_for_clips(job, futures, began, renders._max_workers)
@@ -1619,7 +1993,10 @@ def _worker(quick_only=False):
                     if clip.get("status") == "error":
                         save(job)
                         continue
-                render_one(job, clip, words)
+                if clip.get("long"):
+                    render_long_one(job, clip, words)
+                else:
+                    render_one(job, clip, words)
         except Cancelled:
             for c in job["clips"]:
                 if c.get("status") in ("queued", "rendering"):

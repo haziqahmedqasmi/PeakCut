@@ -132,6 +132,77 @@ This file is the entry point. Read it first, then `docs/architecture/` before ch
 4. Visual-aware metadata/platform variants and optional image generation behind explicit settings.
 5. Long-video thumbnail UI polish and version history; provider cost/usage refinement.
 
+## Gaming intelligence (on by default on this build)
+
+- Branch `feature/gaming-intelligence` adds `studio/gaming/` and `docs/gaming/`. `PEAKCUT_GAMING` now defaults
+  to `1` on this build; set it to `0` for the plain pipeline. When off, existing behaviour is unchanged.
+- It writes `gaming.json` beside `visual.json`: events, attempts, encounters, windows, corrections.
+  It never changes clip rendering or publishing by itself.
+- `studio/signalintel.py` adds measured picture clues from the existing numbers: `screen_fade`,
+  `near_death` (lasting red tint) and `dialogue` (mostly-talking, low-motion). They are evidence, never
+  labels. The soulslike analyzer uses screen fades only as a *measured fallback* to group attempts into a
+  low-confidence "Boss encounter (review)" when no OCR/vision labels exist.
+- **Full Encounter output type**: `jobs.add_long` + `render.render_full` render a whole encounter as a
+  separate wide (1920x1080, source aspect preserved, letterboxed, never cropped) video, not clamped to
+  the Shorts `max_len`. Shorts stay vertical and independent. Supported encounters are rendered
+  **automatically** at job completion (`PEAKCUT_AUTO_FULL_ENCOUNTER`, cap `PEAKCUT_MAX_AUTO_ENCOUNTERS`,
+  min support `PEAKCUT_AUTO_ENCOUNTER_MIN_SUPPORT`); the "Full video" button re-renders one. Endpoint:
+  `POST /api/jobs/{jid}/gaming/encounters/{eid}/render`.
+- **Bounded encounter grouping** (`studio/gaming/encounters.py`, `GROUP_VERSION`): fight segments merge
+  into bounded encounters; a victory starts a new one only after a **structural** break (a loading
+  screen, or a gap > 120 s) — a cutscene pause inside a minute belongs to the same fight, so one boss
+  is no longer cut in half — and a max span prevents one whole-recording blob. A longer phase-transition
+  cinematic (up to 180 s) bridges only with **two** measured victory/cinematic cards and a spoken line,
+  which is how the real 139 s Zui Shang phase pause stays one Full Encounter without merging two
+  different bosses. Attempts come from
+  labels, screen fades, or a loading screen between resumed segments; a quiet minute inside a fight is
+  a pause, not a death. The introduction (talking, a cinematic card) and the aftermath are gathered in
+  (`_extend`), bounded by the transcript, the picture read and the neighbour, never across a loading
+  screen. `signalintel.digest` keeps a small storable read of the picture in `gaming.json` so a later
+  run still sees load screens. `auto_select` prefers encounters containing a real hit, so a map stretch
+  does not take a render slot from a boss fight. Versioned rebuild replaces old timelines on the next
+  run. Uncertain encounters are kept and flagged.
+- **Shorts ranking** (`highlights.candidates/_score/_event_window`): evidence-based, tuned on real
+  10-min/80-min Phantom Blade Zero tests. Fight context = inside/within 8 s (`CONTEXT_GAP`) of a
+  **sound-backed** cluster; HUD-only = menu. Measured `victory` needs sound on the event itself (label
+  `boss_victory` untouched); scene-cut-only rejected; soundless `impact`/`combat` kept only inside a
+  picture-only fight (≥3 impacts) or when bridged (≤10 s, distinct moments only) into a
+  fight/discovery/dialogue; brief isolated swings in a silent recording rejected, sustained silent
+  bursts kept; repetitive weak traversal within 20 s deduplicated. **Isolated blips** (brief activity
+  whose only company is an overlapping twin, no other activity within 8 s) are transitions/cinematics,
+  not highlights — verified on the real false positive. Lone brief events are centred (floor 5 s), not
+  padded to `min_len` with filler; events with context still meet `min_len`. A source with no sound
+  evidence falls back to picture evidence (silent gameplay works). Full Encounter coverage is
+  unaffected.
+- **Footsteps vs combat** (`audioevents.CRISP_FLOOR = loud x fast-change`, fitted on the real 80-min
+  recording): quiet dull transients (footsteps, menu whooshes, wind) are flagged `movement` — they stay
+  on a picture event as motion evidence, never become an audio-only Short, and never earn "deep boom".
+  `highlights.CRISP_FLOOR = 0.045` is the higher bar for sound standing in for missing picture context.
+  A **still screen** (`vision` `quiet` flag, motion median < 3) is not action: context for a fight is
+  built only from moments that could stand on their own, so a quiet map burst cannot vouch for its
+  siblings. A measured `victory` also needs fight context (activity ≤30 s in front, or a sound-backed
+  cluster beside it, or its own picture-only fight) or it is a menu/cutscene card.
+- **Dialogue/shorts**: `highlights.snap_to_speech` moves Short edges onto word/sentence boundaries when
+  speech overlaps (sentence start within 3 s); silent clips are never stretched into later talking.
+- **Titles and pronouns** (`studio/voice.py`, `studio/titles.py`): the title model only ever reads
+  words, so before a pronoun may stand the clip's own audio is estimated (pitch over voiced frames — an
+  *acoustic presentation*, never an identity or a claim about anyone's gender). No estimate, an unsure
+  one, or two voices in one clip → neutral wording; a confident voice keeps a pronoun that agrees and
+  neutralises one that disagrees, and is **never flipped to the other gender**. Local copy templates and
+  the prompt rules are neutral by default. English only; another language is left as written.
+- Profiles are data (`gaming/profiles_data.py`); analyzers are conservative and only act on explicit
+  labels/evidence. Do not claim real-footage accuracy from synthetic tests.
+- OCR is optional (`PEAKCUT_OCR=1`, Tesseract). No external video editor is a dependency.
+- The old 20-clip cap is removed: the job default is now `max_clips=0` (auto); `PEAKCUT_MAX_CLIPS` is a
+  configurable safety ceiling (0 = none). Existing saved jobs keep their own values. Long YouTube links
+  are downloaded whole for the picture pass when watching is on (`PEAKCUT_DOWNLOAD_WHOLE_VISUAL`).
+- Full-length renders get a scaled wall-clock budget (`PEAKCUT_LONG_RENDER_FACTOR`, minutes per minute).
+- Vision AI state is reported honestly in `gaming.status()["vision"]`; image support is never assumed.
+- Tests: `tests/test_gaming_foundation.py`, `tests/test_full_encounter.py`,
+  `tests/test_encounter_grouping.py`, `tests/test_highlight_ranking.py` and
+  `tests/test_gaming_phase2.py`, registered in `tests/run.py`.
+- Read `docs/gaming/README.md` and `docs/gaming/phase-0-audit.md` before extending the engine.
+
 ## Related docs
 
 - `docs/architecture/overview.md` — system and data-flow diagrams.

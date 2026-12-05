@@ -204,6 +204,50 @@ MAX_VIDEO_HOURS = _limit("PEAKCUT_MAX_VIDEO_HOURS")              # longest video
 MAX_LIVE_HOURS = _limit("PEAKCUT_MAX_LIVE_HOURS")                # a recording stops by itself after this long
 MAX_USER_GB = _limit("PEAKCUT_MAX_USER_GB")                      # disk space one account may fill
 MAX_CREATORS = int(_limit("PEAKCUT_MAX_CREATORS"))               # creators one account may add
+
+# ---------------------------------------------------------------- gaming intelligence (additive)
+# The gaming pass writes gaming.json beside visual.json and never changes the clips or publishing
+# behaviour by itself. It is on by default on this build (the owner's Gaming Intelligence fork); set
+# PEAKCUT_GAMING=0 to go back to the plain pipeline.
+GAMING = env("PEAKCUT_GAMING", "1") == "1"
+GAMING_MODE = (env("PEAKCUT_PROCESSING_MODE", "balanced") or "balanced").strip().lower()
+GAMING_QUALITY = (env("PEAKCUT_ANALYSIS_QUALITY", "standard") or "standard").strip().lower()
+GAMING_OCR = env("PEAKCUT_OCR", "0") == "1"                      # optional Tesseract adapter; off by default
+# A clip target of 0 means "as many unique strong moments as the video supports". The ceiling is only a
+# safety bound for the UI and validation; 0 in the environment means no ceiling. It is not the old 20.
+_clip_cap = int(env("PEAKCUT_MAX_CLIPS", "500") or "500")
+MAX_CLIPS_CEILING = _clip_cap if _clip_cap > 0 else 10 ** 6
+# How long a full-length (encounter) render may take on the wall clock before it is failed: CLIP_MINUTES
+# minutes per minute of clip, floored at CLIP_MINUTES. A 30-minute encounter gets up to 120 minutes.
+LONG_RENDER_FACTOR = float(env("PEAKCUT_LONG_RENDER_FACTOR", "4"))
+# Full Encounter videos are produced automatically when the grouping finds supported encounters.
+# Cap how many one job makes (a broken detection must not fill the disk), and how much structure an
+# encounter needs before it is rendered without being asked (0–1 support score).
+AUTO_FULL_ENCOUNTER = env("PEAKCUT_AUTO_FULL_ENCOUNTER", "1") == "1"
+MAX_AUTO_ENCOUNTERS = int(env("PEAKCUT_MAX_AUTO_ENCOUNTERS", "4"))
+AUTO_ENCOUNTER_MIN_SUPPORT = float(env("PEAKCUT_AUTO_ENCOUNTER_MIN_SUPPORT", "0.5"))
+# First-class story/journey/gauntlet sequences are built beside the existing encounters. Automatic
+# Story Sequence rendering is off by default so an existing job's outputs are never changed without an
+# explicit choice; the sequence data and the independent output policy are still available.
+SEQUENCES = env("PEAKCUT_SEQUENCES", "1") == "1"
+AUTO_STORY = env("PEAKCUT_AUTO_STORY", "0") == "1"
+MAX_AUTO_STORY = int(env("PEAKCUT_MAX_AUTO_STORY", "7"))
+AUTO_STORY_MIN_SEC = float(env("PEAKCUT_AUTO_STORY_MIN_SEC", "45"))
+# Long-render quality/resource controls. Defaults preserve the existing 1080p / CRF 21 / veryfast
+# output; a source AAC track is copied when possible instead of being resampled to 48 kHz.
+LONG_RENDER_CRF = int(env("PEAKCUT_LONG_CRF", "21"))
+LONG_RENDER_PRESET = (env("PEAKCUT_LONG_PRESET", "veryfast") or "veryfast").strip()
+LONG_RENDER_AUDIO = (env("PEAKCUT_LONG_AUDIO", "auto") or "auto").strip().lower()  # auto|copy|aac
+LONG_RENDER_WORKERS = max(1, int(env("PEAKCUT_LONG_RENDER_WORKERS", "2") or "2"))
+LONG_RENDER_PROFILE = (env("PEAKCUT_LONG_PROFILE", "1080") or "1080").strip().lower()
+VERIFY_LONG_RENDER = env("PEAKCUT_VERIFY_LONG_RENDER", "1") == "1"
+# Extra honesty gate for Shorts (menu/results never a clean win, dialogue never combat, duplicate
+# conversation twins collapsed). Kept opt-in so existing jobs/tests can be migrated deliberately.
+SHORTS_STRICT = env("PEAKCUT_SHORTS_STRICT", "1") == "1"
+# Long YouTube links (over 40 minutes) normally only fetch the pieces that become clips, so there is no
+# whole source to watch. With this on, a link whose "Watch the picture" option is on is downloaded whole
+# (at most 1080p) so the picture pass can watch it; the download failing never holds the job up.
+DOWNLOAD_WHOLE_VISUAL = env("PEAKCUT_DOWNLOAD_WHOLE_VISUAL", "1") == "1"
 # 1 on a server with the recorder service (docker-compose.yml): live recordings run there and survive app updates
 RECORDER = env("PEAKCUT_RECORDER", "0") == "1"
 # Whole videos and stream recordings are kept after their clips are made (as before). On a server short of disk,

@@ -50,7 +50,7 @@ check("one rule can be changed alone; the others stay", (r["style"], r["layout"]
 check("what to look for is kept as one plain line", r["focus"], "Trading talk and big wins now")
 r = cl.put(f"{URL}/{a['key']}", json={"rules": {"max_clips": 999, "min_score": -5, "style": "made-up", "layout": "crop", "password": "x"}}, headers=H).json()["campaign"]["rules"]
 check("numbers stay inside their limits, unknown styles and keys are not taken", (r["max_clips"], r["min_score"], r["style"], r["layout"], "password" in r),
-      (20, 0, "hype", "crop", False))
+      (500, 0, "hype", "crop", False))
 r = cl.put(f"{URL}/{a['key']}", json={"rules": {"min_len": 50, "max_len": 30}}, headers=H).json()["campaign"]["rules"]
 check("the shortest clip is always shorter than the longest", (r["min_len"], r["max_len"]), (25, 30))
 check("rules of one campaign don't touch another", cl.get("/api/creators").json() and True)
@@ -65,7 +65,7 @@ with ctx.as_user(u.id):
     j3 = jobs.create({"type": "url", "url": "https://kick.com/x", "name": "x"}, {"campaign": a["key"], "max_clips": 2}, enqueue=False, creator=c["id"])
 o1 = j1["options"]
 check("a video for a campaign uses its rules and what to look for",
-      (o1["min_len"], o1["max_len"], o1["max_clips"], o1["focus"]), (25, 30, 20, "Trading talk and big wins now"))
+      (o1["min_len"], o1["max_len"], o1["max_clips"], o1["focus"]), (25, 30, 500, "Trading talk and big wins now"))
 check("a video for another campaign uses that one's", (j2["options"]["max_len"], "focus" in j2["options"]), (45, False))
 # since templates, how clips look (captions and layout) comes from the template, not the campaign
 with ctx.as_user(u.id):

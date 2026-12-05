@@ -30,7 +30,8 @@ check("...and gives its own tag even when PeakCut did not know it", "HollowKnigh
 check("no captions on a silent clip", c["captions"], False)
 check("the clip is marked visual", c["visual"], True)
 
-near_end = highlights.candidates([{"kind": "combat", "start": 590, "end": 599, "peak": 595, "score": 60}], 600, 15, 60)
+near_end = highlights.candidates([{"kind": "combat", "start": 590, "end": 599, "peak": 595, "score": 60,
+                                  "audio": {"t": 595, "score": 0.5}, "evidence": ["sharp, loud sound"]}], 600, 15, 60)
 check("a moment at the very end stays inside the video", all(x["end"] <= 600 for x in near_end), True)
 check("...and is still long enough", all(x["end"] - x["start"] >= 15 for x in near_end), True)
 
@@ -45,11 +46,15 @@ check("two overlapping moments become one clip", len(picked), 1)
 check("the stronger one is kept", picked[0]["start"], 20)
 check("a clip that overlaps an existing one is left out", highlights.choose([a], existing=[b]), [])
 
-victory = {"start": 100, "end": 106, "kind": "victory", "score": 72, "victory": True, "evidence": ["results screen"]}
+victory = {"start": 100, "end": 106, "kind": "victory", "score": 72, "victory": True,
+           "evidence": ["results screen", "deep boom"], "audio": {"t": 103, "score": 0.6}}
 weak = {"start": 300, "end": 310, "kind": "action", "score": 45, "evidence": ["slight movement"]}
 ranked = highlights.candidates([victory, weak], 600, 15, 60)
-check("a strong silent victory outranks a weak moment", ranked[0]["visual_kind"], "victory")
+check("a sound-backed victory outranks a weak moment", ranked[0]["visual_kind"], "victory")
 check("the victory carries the right category", ranked[0]["category"], "clutch")
+check("a silent results screen alone is a menu, not a Short",
+      highlights.candidates([{"start": 100, "end": 106, "kind": "victory", "score": 72,
+                              "victory": True, "evidence": ["results screen"]}], 600, 15, 60), [])
 
 hit = {"t": 104, "kind": "explosion", "score": 0.7, "evidence": ["deep boom"]}
 fused = highlights.with_audio(ev, [hit])[0]

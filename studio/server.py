@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, gameid, jobs, live, media, posting,
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, gameid, games, gaming, jobs, live, media, posting,
                profiles, render, safe, templates, thumbs, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -763,7 +763,7 @@ def status(request: Request):
     return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "updater": updates.state() if me_.is_admin and (updates.latest() or updates.auto_on()) else None,
             "updated": updates.updated() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
-            "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
+            "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER, "max_clips_ceiling": config.MAX_CLIPS_CEILING,
             "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS, "speech": _speech_brief(),
             "cap_langs": brain.CAP_LANGS,
             "waiting_posts": posting.waiting(), "posted_posts": posting.posted(), "release": config.RELEASE}
@@ -913,13 +913,136 @@ def sync(v: str = ""):
 
 
 @app.get("/api/jobs")
-def list_jobs():
-    return [jobs.public(j) for j in jobs.list_jobs()]
+def list_jobs(offset: int = 0, limit: int = 0):
+    rows = [jobs.public(j) for j in jobs.list_jobs()]
+    offset, limit = max(0, int(offset or 0)), max(0, int(limit or 0))
+    return rows[offset: offset + limit] if limit else rows[offset:]
 
 
 @app.get("/api/jobs/{jid}")
 def get_job(jid: str):
     return jobs.public(_job_or_404(jid))
+
+
+@app.get("/api/jobs/{jid}/clips")
+def get_job_clips(jid: str, offset: int = 0, limit: int = 0):
+    """A page of one job's clips, for large collections; no query means every clip as before."""
+    rows = jobs.public(_job_or_404(jid)).get("clips", [])
+    offset, limit = max(0, int(offset or 0)), max(0, int(limit or 0))
+    return rows[offset: offset + limit] if limit else rows[offset:]
+
+
+@app.get("/api/jobs/{jid}/gaming")
+def get_job_gaming(jid: str):
+    """The gaming event timeline, attempts, encounters and collections for this job."""
+    return gaming.status(_job_or_404(jid))
+
+
+@app.put("/api/jobs/{jid}/gaming/correct")
+def correct_job_gaming(jid: str, body: dict = Body(...)):
+    job = _job_or_404(jid)
+    try:
+        return gaming.correct(job, str(body.get("id") or ""), str(body.get("field") or ""), body.get("value"))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/jobs/{jid}/gaming/collections/{name}")
+def make_gaming_collection(jid: str, name: str, body: dict = Body(...)):
+    """Queue clips from one gaming collection through the existing renderer. Never publishes."""
+    job = _job_or_404(jid)
+    state = gaming.status(job)
+    items = (state.get("collections") or {}).get(name)
+    if not isinstance(items, list) or not items:
+        raise HTTPException(400, "That collection has no moments to make into clips.")
+    try:
+        count = int(body.get("count") or len(items))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "The number of clips must be a whole number.")
+    count = max(1, min(count, len(items), config.MAX_CLIPS_CEILING))
+    game = (state.get("timeline") or {}).get("game", "")
+    made = []
+    for ev in items[:count]:
+        clip = jobs.add_clip(jid, gaming.clip_from_event(ev, game=game, options={"collection": name}))
+        made.append(clip["id"])
+    return {"queued": len(made), "clips": made}
+
+
+@app.get("/api/gaming/profiles")
+def gaming_profiles():
+    """Game and genre profiles known to this build; a game not listed still gets the generic profile."""
+    return {"genres": gaming.profiles.all_genres(), "games": gaming.profiles.all_games()}
+
+
+@app.post("/api/jobs/{jid}/gaming/encounters/{eid}/render")
+def render_gaming_encounter(jid: str, eid: str):
+    """Render one boss encounter in full: the Full Encounter output type.
+
+    The chronological whole encounter — all attempts, retries, phases and the victory — is kept intact
+    and rendered as a separate wide (16:9) video, never clamped to the Shorts `max_len` setting.
+    An explicit user action; nothing is published and no Short is touched.
+    """
+    job = _job_or_404(jid)
+    state = gaming.status(job)
+    enc_list = ((state.get("timeline") or {}).get("encounters")) or []
+    enc = next((e for e in enc_list if str(e.get("id", "")) == str(eid)), None)
+    if not enc:
+        raise HTTPException(404, "No such encounter on this video.")
+    start = float(enc.get("start") or 0)
+    end = float(enc.get("end") or start)
+    if end - start < 30:
+        raise HTTPException(400, "That encounter is shorter than 30 seconds; make it as Shorts instead.")
+    name = str(enc.get("boss") or "Boss encounter")[:80]
+    tags = [t for t in games.tags_of(name)[:2] if t]
+    clip = jobs.add_long(jid, {
+        "start": start, "end": end, "title": f"Full encounter – {name}",
+        "description": ("The whole encounter in order, kept intact (not edited down to a short): "
+                        + "; ".join(str(x) for x in (enc.get("evidence") or [])))[:1800],
+        "hook": name, "hashtags": tags,
+        "encounter_id": str(enc.get("id", "")), "collection": "encounters",
+        "confidence": float(enc.get("confidence") or 0.0),
+        "needs_review": bool(float(enc.get("confidence") or 0.0) < 0.55 or not (enc.get("attempts") or [])),
+    })
+    return {"queued": 1, "clip": clip["id"], "start": start, "end": end,
+            "confidence": float(enc.get("confidence") or 0.0)}
+
+
+@app.post("/api/jobs/{jid}/gaming/sequences/{sid}/render")
+def render_gaming_sequence(jid: str, sid: str):
+    """Render one Story/Journey/Epilogue sequence as a wide, source-preserving Story video.
+
+    This is independent of the Boss Full Encounter slots and never publishes. A boss/gauntlet sequence
+    uses the encounter renderer so its attempts and phases keep the same metadata.
+    """
+    job = _job_or_404(jid)
+    state = gaming.status(job)
+    seqs = ((state.get("timeline") or {}).get("sequences")) or []
+    seq = next((s for s in seqs if str(s.get("id", "")) == str(sid)), None)
+    if not seq:
+        raise HTTPException(404, "No such sequence on this video.")
+    kind = str(seq.get("kind") or "")
+    if kind in ("boss_encounter", "mini_boss", "gauntlet"):
+        enc_id = str(seq.get("encounter") or "")
+        if enc_id:
+            return render_gaming_encounter(jid, enc_id)
+    if kind not in ("story_chapter", "journey", "mission", "dialogue_sequence", "cutscene_sequence", "epilogue"):
+        raise HTTPException(400, "That sequence is not a Story Sequence.")
+    start = float(seq.get("start") or 0)
+    end = float(seq.get("end") or start)
+    if end - start < 30:
+        raise HTTPException(400, "That story sequence is shorter than 30 seconds; make it as Shorts instead.")
+    title = str(seq.get("title") or "Story Sequence")[:100]
+    clip = jobs.add_long(jid, {
+        "start": start, "end": end, "kind": "story", "format": "wide",
+        "title": f"Story – {title}",
+        "description": ("A complete story sequence, kept intact: "
+                        + "; ".join(str(x) for x in (seq.get("evidence") or [])))[:1800],
+        "hook": title, "hashtags": [], "sequence_id": str(seq.get("id", "")),
+        "collection": "story", "confidence": float(seq.get("confidence") or 0.0),
+        "needs_review": bool(seq.get("needs_review")),
+    })
+    return {"queued": 1, "clip": clip["id"], "start": start, "end": end,
+            "confidence": float(seq.get("confidence") or 0.0), "kind": "story"}
 
 
 @app.get("/api/preview")

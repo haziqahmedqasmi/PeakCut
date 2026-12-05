@@ -85,7 +85,10 @@ with ctx.as_user(u.id):
     jobs._run_job(job)
 check("the AI was asked with force, on the saved transcript", asked, [(True, 60)])
 check("the transcript was not written again", heard, [])
-check("the clips were made", [(c["start"], c["end"], c["status"]) for c in job["clips"]], [(10.0, 30.0, "done")])
+made = [(c["start"], c["end"], c["status"]) for c in job["clips"]]
+check("the clips were made, their edges moved onto word boundaries within max_len",
+      len(made) == 1 and made[0][2] == "done" and made[0][0] <= 10.0 and made[0][1] >= 30.0
+      and (made[0][1] - made[0][0]) <= 60.0)
 check("the video is done, with its clip", (job["status"], job["stage"]), ("done", "Done"))
 check("asking with force doesn't stick for later", job["options"].get("force"), None)
 

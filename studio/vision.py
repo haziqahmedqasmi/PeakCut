@@ -45,6 +45,7 @@ BURST_Z = 1.0                # how far above its own normal a stretch must be
 MIN_BURST = 1.2              # seconds
 MERGE_GAP = 2.5              # bursts closer than this are one moment
 FLASH_Z = 2.4                # a flash this far above normal is real
+STATIC_MOTION = 3.0          # mean picture change below this over a burst is a still screen
 GRID = 3
 
 
@@ -317,6 +318,9 @@ def events_from_signals(sig: dict, duration: float | None = None) -> list[dict]:
         score += 4 * (1 if hud else 0) + 4 * min(dur / 15.0, 1.0)
         if dur > 25:
             score -= 4
+        # A still screen — a map, a menu, a loading card — can flash and change its text while the
+        # picture itself never moves. Recording that honestly keeps a map from reading as a fight.
+        quiet = bool(np.median(sig["motion"][a:b + 1]) < STATIC_MOTION)
         out.append({
             "kind": kind,
             "start": round(a / fps, 2),
@@ -327,6 +331,7 @@ def events_from_signals(sig: dict, duration: float | None = None) -> list[dict]:
             "hud": hud,
             "impact": impact,
             "victory": bool(victory),
+            "quiet": quiet,
             "evidence": evidence or ["sustained action"],
             "source": "picture",
         })
@@ -350,6 +355,7 @@ def _merge_overlaps(events: list[dict]) -> None:
             a["impact"] = a["impact"] or b["impact"]
             a["victory"] = a["victory"] or b["victory"]
             a["hud"] = a["hud"] or b["hud"]
+            a["quiet"] = bool(a.get("quiet")) and bool(b.get("quiet"))
             if b["strength"] > a["strength"]:
                 a["peak"], a["strength"] = b["peak"], b["strength"]
             a["evidence"] = list(dict.fromkeys(a["evidence"] + b["evidence"]))
@@ -375,6 +381,11 @@ def analyze(path: str | Path, duration: float | None = None, fps: float | None =
         "frames": int(sig["frames"]),
         "duration": round(float(duration or sig.get("duration") or 0), 2),
         "events": events,
+        # The measured signals themselves, kept only in this object (never saved): the gaming engine uses them for
+        # honest, evidence-stamped read of the picture (a screen fading to black, a lasting red damage tint).
+        "signals": {k: v for k, v in sig.items() if k in
+                    ("motion", "edge", "colour", "bright", "red", "white", "cut", "fps", "duration", "width", "height")
+                    or (isinstance(v, dict))},
         "summary": {
             "moments": len(events),
             "victories": sum(1 for e in events if e.get("victory")),

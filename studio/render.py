@@ -1,4 +1,5 @@
 """Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+import json
 import re
 import shutil
 import subprocess
@@ -794,3 +795,129 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
     for ext in ("mp4", "jpg", "ass"):
         shutil.move(str(work / f"{name}.{ext}"), str(out_dir / f"{name}.{ext}"))
     return {"file": f"{name}.mp4", "cover": f"{name}.jpg"}
+
+
+FULL_W, FULL_H = 1920, 1080     # full-length videos are landscape (16:9), with the source fitted inside it
+
+
+def profile_size(source_w=None, source_h=None, profile: str | None = None) -> tuple[int, int]:
+    """Output size for a long render. `source` keeps the source's own dimensions when sane."""
+    p = str(profile or getattr(config, "LONG_RENDER_PROFILE", "1080") or "1080").lower()
+    if p in ("source", "native"):
+        try:
+            w, h = int(source_w), int(source_h)
+            if w >= 320 and h >= 240:
+                return w, h
+        except (TypeError, ValueError):
+            pass
+    return {"1440": (2560, 1440), "2160": (3840, 2160), "4k": (3840, 2160),
+            "720": (1280, 720)}.get(p, (FULL_W, FULL_H))
+
+
+def _probe_json(path, entries):
+    cmd = ["ffprobe", "-v", "error", "-show_entries", entries, "-of", "json", str(path)]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if p.returncode != 0:
+        return None
+    try:
+        return json.loads(p.stdout or "{}")
+    except ValueError:
+        return None
+
+
+def _audio_args(src: Path, mode: str | None = None):
+    """Keep a compatible AAC track as-is; only encode when the source is not AAC or explicitly asked."""
+    mode = str(mode or getattr(config, "LONG_RENDER_AUDIO", "auto") or "auto").lower()
+    if mode == "aac":
+        return ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+    info = _probe_json(src, "stream=a:0,codec_name") or {}
+    streams = info.get("streams") or []
+    codec = str((streams[0] if streams else {}).get("codec_name") or "").lower()
+    if mode == "copy" or (mode == "auto" and codec == "aac"):
+        return ["-c:a", "copy"]
+    return ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+
+
+def verify_output(path: Path, *, expected_duration: float | None = None, width: int | None = None,
+                  height: int | None = None, expect_audio: bool = True, tolerance: float = 0.75) -> dict:
+    """Read the finished file back with ffprobe. Raises ValueError if it is not a valid wide output."""
+    info = _probe_json(path, "format=duration:stream=index,codec_type,width,height,r_frame_rate,sample_rate,channels")
+    if not info:
+        return {}                                   # no ffprobe available: do not pretend to verify
+    streams = info.get("streams") or []
+    video = next((x for x in streams if x.get("codec_type") == "video"), None)
+    audio = next((x for x in streams if x.get("codec_type") == "audio"), None)
+    try:
+        duration = float((info.get("format") or {}).get("duration"))
+    except (TypeError, ValueError):
+        duration = 0.0
+    if expected_duration is not None and abs(duration - float(expected_duration)) > max(tolerance, float(expected_duration) * 0.01):
+        raise ValueError(f"The rendered duration {duration:.2f}s does not match the requested {float(expected_duration):.2f}s.")
+    if not video:
+        raise ValueError("The rendered file has no picture.")
+    if width is not None and int(video.get("width") or 0) != int(width):
+        raise ValueError(f"The rendered width {video.get('width')} does not match {width}.")
+    if height is not None and int(video.get("height") or 0) != int(height):
+        raise ValueError(f"The rendered height {video.get('height')} does not match {height}.")
+    if expect_audio and not audio:
+        raise ValueError("The rendered file has no audio, but the source had audio.")
+    return {"duration": round(duration, 3), "width": int(video.get("width") or 0),
+            "height": int(video.get("height") or 0), "fps": str(video.get("r_frame_rate") or ""),
+            "audio": bool(audio), "sample_rate": str((audio or {}).get("sample_rate") or "")}
+
+
+def render_full(src: Path, out_dir: Path, name: str, start, end, *, out_w: int = FULL_W, out_h: int = FULL_H,
+                timeout=None, title: str = "", description: str = "", crf: int | None = None,
+                preset: str | None = None, audio_mode: str | None = None, verify: bool | None = None,
+                profile: str | None = None) -> dict:
+    """A full-length video (a whole boss encounter): one wide file, source audio kept, nothing cropped.
+
+    This is the Full Encounter output type and is deliberately separate from the vertical Shorts
+    renderer. The source is scaled to fit inside `out_w x out_h` preserving its aspect ratio and
+    letterboxed, so HUD, subtitles and gameplay are never cropped. No captions/heading overlays are
+    drawn; the encounter keeps the source's own audio and picture.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    start, end = max(0.0, float(start)), max(0.0, float(end))
+    if end - start < 1.0:
+        raise ValueError("A full-length video needs a span of at least one second.")
+    out_w, out_h = int(out_w), int(out_h)
+    if profile:
+        try:
+            out_w, out_h = profile_size(None, None, profile)
+        except Exception:  # noqa: BLE001 - a bad profile falls back to the current output size
+            pass
+    work = Path(tempfile.mkdtemp(prefix="pkf"))
+    try:
+        meta = {"title": title, "description": description, "comment": description}
+        vf = (f"scale=w={out_w}:h={out_h}:force_original_aspect_ratio=decrease,"
+              f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color=black")
+        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}",
+               "-i", str(src), "-vf", vf, "-map", "0:v:0", "-map", "0:a:0?",
+               "-c:v", "libx264", "-crf", str(int(crf if crf is not None else getattr(config, "LONG_RENDER_CRF", 21))),
+               "-preset", str(preset or getattr(config, "LONG_RENDER_PRESET", "veryfast")), "-pix_fmt", "yuv420p"]
+        cmd += _audio_args(src, audio_mode)
+        cmd += ["-movflags", "+faststart"]
+        for k, v in (meta or {}).items():
+            if v:
+                cmd += ["-metadata", f"{k}={v}"]
+        budget = int(timeout or max(RENDER_SECONDS, int((end - start) * 12) + 120))
+        p = subprocess.run(cmd + [f"{name}.mp4"], cwd=work, capture_output=True, text=True,
+                           errors="replace", creationflags=NO_WINDOW, timeout=budget)
+        if p.returncode != 0:
+            raise RuntimeError(f"Full-length render failed: {p.stderr[-1200:]}")
+        cover_t = min(1.2, (end - start) / 2)
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{cover_t:.2f}", "-i", f"{name}.mp4",
+             "-frames:v", "1", "-q:v", "3", f"{name}.jpg"], cwd=work)
+        if verify if verify is not None else getattr(config, "VERIFY_LONG_RENDER", True):
+            verify_output(work / f"{name}.mp4", expected_duration=end - start, width=out_w, height=out_h,
+                          expect_audio=True)
+        for ext in ("mp4", "jpg"):
+            shutil.move(str(work / f"{name}.{ext}"), str(out_dir / f"{name}.{ext}"))
+        return {"file": f"{name}.mp4", "cover": f"{name}.jpg"}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
