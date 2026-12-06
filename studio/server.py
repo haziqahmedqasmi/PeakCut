@@ -2478,7 +2478,8 @@ def add_posts(body: dict = Body(...)):
         raise HTTPException(400, str(e))
     if not made:
         raise HTTPException(400, "Nothing was queued. Pick at least one account this clip has not already gone to.")
-    return {"queued": len(made), "paused": accounts.settings()["paused"]}
+    return {"queued": len(made), "yt_scheduled": sum(1 for p in made if p.get("publish_at")),
+            "paused": accounts.settings()["paused"]}
 
 
 @app.get("/api/schedule")

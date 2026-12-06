@@ -1401,7 +1401,7 @@ dialog[open]{animation:fadein .16s ease}
 .sch-ev time{font-weight:700;flex:none;min-width:42px;color:var(--text)}.sch-et{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
 .sch-ev .sch-plat{width:17px;height:17px;border-radius:5px}.sch-ev .sch-plat svg{width:10px;height:10px}
 .sch-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--brand);display:inline-block}
-.ok .sch-dot{background:var(--good)}.bad .sch-dot{background:var(--bad)}.warn .sch-dot{background:#E0A100}.off .sch-dot{background:var(--line-2)}
+.ok .sch-dot,.yt .sch-dot{background:var(--good)}.bad .sch-dot{background:var(--bad)}.warn .sch-dot{background:#E0A100}.off .sch-dot{background:var(--line-2)}
 .run .sch-dot{width:11px;height:11px;background:none;border:2px solid var(--brand);border-top-color:transparent;animation:schspin .7s linear infinite}@keyframes schspin{to{transform:rotate(360deg)}}
 .sch-ev.run{background:var(--brand-soft)}.sch-ev.run .sch-et{color:var(--brand-deep);font-weight:600}
 .sch-ev.ok time{color:var(--good)}.sch-ev.bad time,.sch-ev.bad .sch-et{color:var(--bad)}.sch-ev.off{opacity:.55}.sch-ev.off .sch-et{text-decoration:line-through}
@@ -1473,7 +1473,7 @@ dialog[open]{animation:fadein .16s ease}
 .sch-box.bad{background:#FDF0F0}.sch-box.bad>b{color:var(--bad)}
 .sch-box.warn{background:#FFF7E0}.sch-box.warn>b{color:#B07F00}
 .sch-box.wait,.sch-box.run{background:var(--brand-soft)}.sch-box.wait>b,.sch-box.run>b{color:var(--brand-deep)}
-.sch-box.ok{background:#EAF6EF}.sch-box.ok>b{color:var(--good)}.sch-box.off>b{color:var(--faint)}
+.sch-box.ok,.sch-box.yt{background:#EAF6EF}.sch-box.ok>b,.sch-box.yt>b{color:var(--good)}.sch-box.off>b{color:var(--faint)}
 .sch-tech{margin-top:6px;font-size:12px;color:var(--faint)}.sch-tech summary{cursor:pointer;width:max-content;transition:color .15s ease}.sch-tech summary:hover{color:var(--dim)}
 .sch-tech code{display:block;margin-top:6px;padding:8px 10px;background:#fff;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;color:var(--dim)}
 .sch-tz{margin-top:-6px;font-size:12px}
@@ -1522,7 +1522,7 @@ dialog[open]{animation:fadein .16s ease}
 .sch-pb{position:relative;display:inline-flex;cursor:pointer}.sch-pb .sch-plat{width:16px;height:16px;border-radius:4px}.sch-pb .sch-plat svg{width:9px;height:9px}
 .sch-pb .sch-dot{position:absolute;right:-2px;bottom:-2px;width:7px;height:7px;border:1.5px solid #fff;box-sizing:content-box}
 .sch-pb.run .sch-dot{width:6px;height:6px;border:2px solid var(--brand);border-top-color:transparent;background:#fff}
-.sch-card.ok{border-left-color:var(--good);background:#F4FBF7}.sch-card.ok em{color:var(--good)}
+.sch-card.ok,.sch-card.yt{border-left-color:var(--good);background:#F4FBF7}.sch-card.ok em,.sch-card.yt em{color:var(--good)}
 .sch-card.bad{border-left-color:var(--bad);background:#FEF6F6}.sch-card.bad em{color:var(--bad)}
 .sch-card.warn{border-left-color:#E0A100;background:#FFFBEF}.sch-card.warn em{color:#B07F00}
 .sch-card.run{border-left-color:var(--brand);background:var(--brand-soft)}.sch-card.run em{color:var(--brand-deep)}
@@ -1582,7 +1582,7 @@ dialog[open]{animation:fadein .16s ease}
 .sch-mn{font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px}.sch-md.past .sch-mn{color:var(--faint)}.sch-md.today .sch-mn{color:var(--brand-deep);font-weight:800}
 .sch-mc{display:flex;align-items:center;gap:6px;height:24px;padding:0 6px;border:1px dashed var(--line-2);border-radius:6px;background:#fff;font-size:12px;cursor:pointer;flex:none;transition:border-color .15s ease}
 .sch-mc:hover{border-color:var(--brand)}.sch-mc time{font-weight:700}.sch-mp{margin-left:auto;display:flex;gap:2px}.sch-mp .sch-plat{width:15px;height:15px;border-radius:4px}.sch-mp .sch-plat svg{width:9px;height:9px}
-.sch-mc.ok{border-style:solid;border-color:#CBE9D7}.sch-mc.bad{border-style:solid;border-color:#F3C9C9;color:var(--bad)}
+.sch-mc.ok,.sch-mc.yt{border-style:solid;border-color:#CBE9D7}.sch-mc.bad{border-style:solid;border-color:#F3C9C9;color:var(--bad)}
 .sch-more{font-size:11px;font-weight:600;color:var(--brand-deep);cursor:pointer;padding-left:4px}
 .sch-side2{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
 .sch-side2 h3{margin:0;font-size:15px}.sch-sh{margin:0;font-size:12px;line-height:1.5;color:var(--dim)}
@@ -4041,8 +4041,8 @@ async function makeClipsRun() {
 function scoreCls(s) { return s >= 80 ? "s-hi" : s >= 60 ? "s-mid" : ""; }
 function postPills(c) {
   return Object.values(c.posts || {}).filter(p => p.status !== "cancelled").map(p => {
-    const cls = p.status === "posted" ? "ok" : p.status === "failed" ? "bad" : "warn";
-    const txt = `${esc(p.account_name)} · ${p.status === "scheduled" ? clock(p.due_at) : p.status}`;
+    const cls = p.status === "posted" || (p.status === "scheduled" && p.on_youtube) ? "ok" : p.status === "failed" ? "bad" : "warn";
+    const txt = `${esc(p.account_name)} · ${p.status === "scheduled" ? (p.on_youtube ? `Scheduled ${clock(p.due_at)}` : clock(p.due_at)) : p.status}`;
     return p.url ? `<a class="pill ${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${txt}</a>` : `<span class="pill ${cls}" title="${esc(p.error || "")}">${txt}</span>`;
   }).join("");
 }
@@ -4050,10 +4050,10 @@ function clipWhere(c, full) {      // where a clip went; `full` (the clip window
   const ps = Object.entries(c.posts || {}).map(([id, p]) => ({...p, id})).filter(p => p.status !== "cancelled").sort((a, b) => (a.due_at || 0) - (b.due_at || 0));
   if (!ps.length) return `<div class="cw none">${ic("send")}<span>Not posted yet</span></div>`;
   return `<div class="cw">${ps.map(p => {
-    const due = p.status === "scheduled" && (p.due_at || 0) * 1000 <= Date.now() + 5000;     // "now", or its time has come: going out
+    const due = p.status === "scheduled" && !p.on_youtube && ((p.upload_at ?? p.due_at ?? 0) * 1000 <= Date.now() + 5000);     // "now", or ready to upload straight away
     const retry = p.status === "scheduled" && p.error && !due;                              // it failed and tries again by itself
     const [k, l] = p.status === "posted" ? ["ok", "Posted"] : p.status === "failed" ? ["bad", "Failed"] : p.status === "posting" && p.processing ? ["run", "Processing on YouTube…"] : p.status === "posting" || due ? ["run", "Posting…"]
-      : retry ? ["warn", `Failed · retry ${clock(p.due_at)}`] : ["wait", `${clock(p.due_at)}`];
+      : retry ? ["warn", `Failed · retry ${clock(p.due_at)}`] : p.on_youtube ? ["ok", `Scheduled · ${clock(p.due_at)}`] : ["wait", `${clock(p.due_at)}`];
     const inner = `${schPlat(p.platform)}<span class="cw-a">${esc(p.account_name)}</span><span class="cw-s ${k}">${k === "run" ? `<i class="cw-spin"></i>` : ""}${esc(l)}</span>${p.url ? ic("upright") : ""}`;
     const row = p.url ? `<a class="cw-r ${k}" href="${esc(p.url)}" target="_blank" rel="noopener" title="Open on ${esc(APPS_BAR[p.platform]?.[0] || "")}">${inner}</a>`
       : `<span class="cw-r ${k}" title="${esc(p.error || (APPS_BAR[p.platform]?.[0] || ""))}">${inner}</span>`;
@@ -4067,7 +4067,7 @@ const clipDots = c => {
   const by = {}, rank = {posted: 3, posting: 2, scheduled: 2, failed: 1};
   Object.values(c.posts || {}).filter(p => p.status !== "cancelled").forEach(p => { if (!by[p.platform] || (rank[p.status] || 0) > (rank[by[p.platform].status] || 0)) by[p.platform] = p; });
   const ps = Object.values(by); if (!ps.length) return "";
-  return `<span class="cdots">${ps.map(p => `<span class="cpb ${p.status === "posted" ? "ok" : p.status === "failed" ? "bad" : "wait"}" title="${esc(`${APPS_BAR[p.platform]?.[0] || ""} · ${p.status}`)}">${schPlat(p.platform)}</span>`).join("")}</span>`; };
+  return `<span class="cdots">${ps.map(p => `<span class="cpb ${p.status === "posted" || (p.status === "scheduled" && p.on_youtube) ? "ok" : p.status === "failed" ? "bad" : "wait"}" title="${esc(`${APPS_BAR[p.platform]?.[0] || ""} · ${p.status === "scheduled" && p.on_youtube ? "scheduled on YouTube" : p.status}`)}">${schPlat(p.platform)}</span>`).join("")}</span>`; };
 function clipHtml(j, c) {
   const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
   const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" fill="currentColor"/></svg></span></span>`
@@ -4743,7 +4743,7 @@ function drawOverview() {
   const sum = k => o.creators.reduce((a, r) => a + r[k], 0);
   const d14 = k => (o.daily || []).reduce((a, d) => a + d[k], 0);
   const state = r => r.state === "recording" ? `<span class="pill live"><span class="dot"></span>Recording</span>` : r.state === "waiting" ? `<span class="pill warn">Waiting for live</span>` : `<span class="pill">Idle</span>`;
-  const pst = p => p.status === "posted" ? `<span class="pill ok">Posted</span>` : p.status === "failed" ? `<span class="pill bad">Failed</span>` : p.status === "posting" ? `<span class="pill warn">Posting now</span>` : `<span class="pill warn">${clock(p.due_at)}</span>`;
+  const pst = p => p.status === "posted" ? `<span class="pill ok">Posted</span>` : p.status === "failed" ? `<span class="pill bad">Failed</span>` : p.status === "posting" ? `<span class="pill warn">Posting now</span>` : p.on_youtube ? `<span class="pill ok">YouTube · ${clock(p.due_at)}</span>` : `<span class="pill warn">${clock(p.due_at)}</span>`;
   const steps = nextSteps(o);
   put(box, `<div class="tiles">
       <div class="tile"><i>${ic("radio")}</i><b>${o.recording}</b><span>Recording now</span></div>
@@ -4768,7 +4768,7 @@ function drawOverview() {
         <button class="btn ${o.paused ? "primary" : ""}" data-act="pause">${ic(o.paused ? "play" : "pause")}${o.paused ? "Resume posting" : "Pause all posting"}</button></div>
       ${o.posts.length ? `<div class="scroll"><table class="stack"><tr><th>When</th><th>Clip</th><th>Streamer</th><th>Account</th><th class="num">Views</th><th></th></tr>
       ${o.posts.map(p => `<tr><td data-l="Status">${pst(p)}</td><td data-l="Clip" class="c-main">${p.url ? `<a class="lnk" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}${p.error ? `<div class="err" style="margin:2px 0 0">${esc(p.error)}</div>` : ""}</td><td data-l="Creator">${esc(p.creator_name || "None")}</td><td data-l="Account">${esc(p.account_name)}</td><td data-l="Views" class="num">${p.views ?? "–"}</td>
-        <td class="c-act" style="text-align:right">${p.status === "scheduled" ? `<button class="btn sm" data-act="pcancel" data-id="${p.id}">Cancel</button>` : p.status === "failed" ? `<button class="btn sm" data-act="pretry" data-id="${p.id}">Retry</button>` : ""}</td></tr>`).join("")}</table></div>`
+        <td class="c-act" style="text-align:right">${p.status === "scheduled" && !p.on_youtube ? `<button class="btn sm" data-act="pcancel" data-id="${p.id}">Cancel</button>` : p.status === "failed" ? `<button class="btn sm" data-act="pretry" data-id="${p.id}">Retry</button>` : ""}</td></tr>`).join("")}</table></div>`
       : `<p class="help">Nothing queued or posted yet.</p>`}</div>`);
 }
 
@@ -4794,8 +4794,16 @@ const schTime = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit",
 const schPlat = (k, big) => { const a = APPS_BAR[k]; return a ? `<span class="sch-plat${big ? " big" : ""}" style="background:${a[1]}" title="${esc(a[0])}">${a[2]}</span>` : ""; };
 const schShort = t => { const d = new Date(t * 1000), h = d.getHours(); return `${h % 12 || 12}${d.getMinutes() ? ":" + String(d.getMinutes()).padStart(2, "0") : ""}${h < 12 ? "a" : "p"}`; };
 const schStat = p => p.status === "posted" ? ["ok", "Posted"] : p.status === "failed" ? ["bad", "Failed"] : p.status === "cancelled" ? ["off", "Cancelled"]
-  : p.status === "posting" ? ["run", "Posting now"] : p.error ? ["warn", "Retrying"] : p.at * 1000 < Date.now() - 60000 ? ["run", "Starting"] : ["wait", "Waiting"];
+  : p.status === "posting" ? ["run", "Posting now"] : p.error ? ["warn", "Retrying"] : p.on_youtube ? ["yt", "Scheduled on YouTube"]
+  : p.at * 1000 < Date.now() - 60000 ? ["run", "Starting"] : ["wait", "Waiting"];
 const SCH_ST = {scheduled: ["Waiting", "warn"], posting: ["Posting now", "warn"], posted: ["Posted", "ok"], failed: ["Failed", "bad"], cancelled: ["Cancelled", ""]};
+function schToast(r, ts) {
+  if (r?.yt_scheduled) {
+    const extra = r.paused && r.queued > r.yt_scheduled ? " Other accounts wait while paused." : "";
+    return toast(`Uploading to schedule on YouTube for ${when(ts)}.${extra}`, "ok");
+  }
+  toast(r?.paused ? `Scheduled for ${when(ts)}, but posting is paused.` : `Scheduled for ${when(ts)}`, r?.paused ? "" : "ok");
+}
 const schPill = p => { const [k, l] = schStat(p); return `<span class="pill ${{ok: "ok", bad: "bad", warn: "warn", run: "warn", wait: ""}[k] || ""}">${esc(l)}</span>`; };
 // The planner, in the spirit of Meta's: a Week view (seven columns, posts stacked by time, nothing to scroll inside)
 // and a Month view (the whole month in one screen). On the right, the campaigns: what each has ready, planned, posted.
@@ -4826,9 +4834,9 @@ function schShown() {
 // Every campaign a creator has, with how far its clips got: made, waiting to post, planned, posted
 function schCampaigns() { return S.mc.list.map(e => ({e, c: null, use: false})); }
 function schCard(g) {       // one video at one time, with a badge per platform it goes to
-  const RANK = {run: 5, bad: 4, warn: 3, wait: 2, ok: 1, off: 0}, p0 = g[0], cp = schCamp(p0);
-  const st = g.map(p => schStat(p)[0]).sort((x, y) => RANK[y] - RANK[x])[0], drag = g.every(p => p.status === "scheduled");
-  const label = {run: "Posting…", bad: "Failed", warn: "Retrying", wait: "Waiting", ok: "Posted", off: "Cancelled"}[st];
+  const RANK = {run: 5, bad: 4, warn: 3, wait: 2, yt: 2, ok: 1, off: 0}, p0 = g[0], cp = schCamp(p0);
+  const st = g.map(p => schStat(p)[0]).sort((x, y) => RANK[y] - RANK[x])[0], drag = g.every(p => p.status === "scheduled" && !p.on_youtube);
+  const label = {run: "Posting…", bad: "Failed", warn: "Retrying", wait: "Waiting", yt: "Scheduled", ok: "Posted", off: "Cancelled"}[st];
   return `<div class="sch-card ${st}" role="button" tabindex="0" data-act="schopen" data-id="${esc(p0.id)}"${drag ? ` draggable="true" data-drag="${esc(g.map(p => p.id).join(","))}"` : ""} title="${esc(`${schTime(p0.at)} · ${p0.title}`)}">
     <div class="sch-ct"><time>${esc(schTime(p0.at))}</time><em>${st === "run" ? `<i class="cw-spin"></i>` : ""}${label}</em></div>
     <div class="sch-cm">${p0.cover ? `<img src="${esc(p0.cover)}" alt="" loading="lazy" draggable="false">` : `<span class="noimg">${ic("film")}</span>`}
@@ -4891,6 +4899,7 @@ function drawSchedule() {
 }
 function schActs(p, small) {
   const b = small ? "btn sm" : "btn";      // type=button: inside the post's dialog they must not close it before acting
+  if (p.status === "scheduled" && p.on_youtube) return p.url ? `<a class="${b}" href="${esc(p.url)}" target="_blank" rel="noopener">${ic("upright")}Open on YouTube</a>` : "";
   if (p.status === "scheduled") return `<button type="button" class="${b}" data-act="schmove" data-id="${esc(p.id)}">${ic("clock")}Change time</button><button type="button" class="${b}" data-act="schnow" data-id="${esc(p.id)}">${ic("send")}Post now</button><button type="button" class="${b}" data-act="schcancel" data-id="${esc(p.id)}">Cancel</button>`;
   if (p.status === "failed" || p.status === "cancelled") return `<button type="button" class="${b}" data-act="schretry" data-id="${esc(p.id)}">${ic("send")}${p.status === "failed" ? "Retry" : "Post again"}</button>`;
   if (p.status === "posted" && p.url) return `<a class="${b}" href="${esc(p.url)}" target="_blank" rel="noopener">${ic("upright")}Open post</a>`;
@@ -4977,7 +4986,7 @@ async function schAddGo() {
   try {
     const r = await send("/api/posts", {job: a.j, clip: a.c, accounts: accs, at: dt.getTime() / 1000, day: a.t / 1000});
     S.status.waiting_posts = (S.status.waiting_posts || 0) + (r?.queued || 0); schMarkSeen();
-    schCloseDlg(); toast(`Added for ${when(dt.getTime() / 1000)}`, "ok"); loadSchedule();
+    schCloseDlg(); schToast(r, dt.getTime() / 1000); loadSchedule();
   } catch (e) { toast(e.message, "bad"); }
 }
 function schCloseDlg() { const d = $("#schdlg"); if (d.open) d.close(); }   // its own dialog: closing it never answers the next question
@@ -5012,6 +5021,9 @@ function schOpen(id) {
     box = `<div class="sch-box ${retrying ? "warn" : "bad"}"><b>${retrying ? `Didn't go out yet · trying again ${away}` : "Not posted"}</b><h3>${esc(h)}</h3><p>${esc(t)}</p>
       <div class="sch-dacts">${main}${fix !== "move" && !retrying ? B("schmove", "Pick another time", "clock") : ""}${retrying ? B("schcancel", "Cancel post") : ""}</div>
       <details class="sch-tech"><summary>Technical details</summary><code>${esc(p.error)}</code></details></div>`;
+  } else if (p.status === "scheduled" && p.on_youtube) {
+    box = `<div class="sch-box yt"><b>Scheduled on YouTube</b><h3>Goes live ${esc(when(p.at))}</h3><p>${esc(away[0].toUpperCase() + away.slice(1))}, on YouTube · ${esc(p.account_name)}. Already uploaded — YouTube will publish it automatically even if PeakCut is closed. To change the time or cancel it, use YouTube Studio.</p>
+      <div class="sch-dacts">${p.url ? `<a class="btn primary" href="${esc(p.url)}" target="_blank" rel="noopener">${ic("upright")}Open on YouTube</a>` : ""}</div></div>`;
   } else if (p.status === "scheduled") {
     box = `<div class="sch-box wait"><b>Waiting</b><h3>Goes out ${esc(when(p.at))}</h3><p>${esc(away[0].toUpperCase() + away.slice(1))}, on ${esc(pl)} · ${esc(p.account_name)}. Nothing to do: it posts by itself${schState().data?.paused ? ", once you resume posting" : ""}.</p>
       <div class="sch-dacts">${B("schmove", "Change time", "clock")}${B("schnow", "Post now", "send")}${B("schcancel", "Cancel post")}</div></div>`;
@@ -6247,7 +6259,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("focus", () => { if (!document.hidden) tick(); });
 function loop() {
   const active = S.jobs.some(j => ["queued", "running", "live"].includes(j.status) || j.clips.some(c => c.status === "queued" || c.status === "rendering"
-    || Object.values(c.posts || {}).some(p => p.status === "posting" || (p.status === "scheduled" && (p.due_at || 0) * 1000 <= Date.now() + 5000))));
+    || Object.values(c.posts || {}).some(p => p.status === "posting" || (p.status === "scheduled" && !p.on_youtube && ((p.upload_at ?? p.due_at ?? 0) * 1000 <= Date.now() + 5000)))));
   // quick while something is being made, relaxed otherwise, and slow when the tab is in the background
   const waiting = S.creators.some(c => (c.channels && Object.keys(c.channels).length && !c.profile?.pic) || c.live_job && !jobOf(c.live_job));
   setTimeout(async () => { await tick(); loop(); }, document.hidden ? 20000 : waiting ? 1000 : active ? 2000 : 4000);
@@ -6824,7 +6836,7 @@ document.addEventListener("click", async e => {
         const x = S.schAdd, dt = new Date(x.t); dt.setHours(x.h, x.m, 0, 0);
         const r = await send("/api/posts", {job: D.jid, clip: D.cid, accounts: accs, at: dt.getTime() / 1000, day: x.t / 1000});
         S.status.waiting_posts = (S.status.waiting_posts || 0) + (r?.queued || 0); drawShell();
-        toast(r?.paused ? `Scheduled for ${when(dt.getTime() / 1000)}, but posting is paused.` : `Scheduled for ${when(dt.getTime() / 1000)}`, r?.paused ? "" : "ok");
+        schToast(r, dt.getTime() / 1000);
       }
       return tick();
     }
@@ -6851,7 +6863,7 @@ document.addEventListener("click", async e => {
       if (!at) return;
       const r = await send("/api/posts", {job:D.jid, clip:D.cid, accounts:accs, at});
       S.status.waiting_posts = (S.status.waiting_posts || 0) + (r?.queued || 0); drawShell();
-      toast(r?.paused ? `Scheduled for ${when(at)}, but posting is paused. Resume it on the Schedule page.` : `Scheduled for ${when(at)}. See it on the Schedule page.`, r?.paused ? "" : "ok");
+      schToast(r, at);
       return tick();
     }
     if (a === "postnow" || a === "postqueue") {
