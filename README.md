@@ -136,6 +136,7 @@ PEAKCUT_AI_KEY=your-key-here
 | `lmstudio` | A model on your own machine, no key | https://lmstudio.ai |
 | `ollama` | A model on your own machine, no key | https://ollama.com |
 | `custom` | Any OpenAI-compatible address: also set `PEAKCUT_AI_BASE_URL` | |
+| `muse` | No AI service at all: each question is written to a job file in the data folder's `brain-queue`, and a Muse agent answers it by writing a picks file (see `studio/ai.py`, `_muse`). No key, no network. | — |
 
 - `PEAKCUT_AI_MODELS` is the model id exactly as the service names it. Model names change often, so check the
   service's current list. Several ids separated by commas are tried in order, which gives you a fallback.
