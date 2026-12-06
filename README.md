@@ -252,7 +252,7 @@ post, and for following the terms of the sites you fetch from and post to.
 
 ## Licence
 
-[MIT](LICENSE). Caption fonts in `studio/fonts/` (Anton, Archivo Black, Poppins) are under the SIL Open Font
-License; the licence texts are in the same folder.
+[MIT](LICENSE). Caption fonts in `studio/fonts/` are under the SIL Open Font License, except Luckiest Guy (Apache
+2.0); the licence texts are in the same folder.
 
 The licence covers the code, not the PeakCut name or logo: see [TRADEMARKS.md](TRADEMARKS.md).

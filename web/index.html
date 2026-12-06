@@ -5698,6 +5698,10 @@ document.addEventListener("click", e => {
   const b = e.target.closest("#tpectl [data-tf]"); if (!b || !S.tplEdit) return;
   const v = b.dataset.v, path = b.dataset.tf;
   if (path === "layout" && v === "podcast") S.tplEdit.look.cam = null;
+  if (path === "cap.font") {      // a new font keeps the capital letters as tall as before, so the captions don't jump in size
+    const c = S.tplEdit.look.cap, hk = S.tpl.hk || {};
+    if (hk[c.font] && hk[v]) c.size = Math.max(60, Math.min(200, Math.round(c.size * hk[v] / hk[c.font])));
+  }
   tplSet(path, path === "cap.per" ? Number(v) : v); tplCtl();
 });
 document.addEventListener("input", e => {
