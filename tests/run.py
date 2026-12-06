@@ -86,6 +86,7 @@ def main() -> int:
                 ("podcast split screen: two people stacked, one full, switching with the camera", ["tests/test_split.py"]),
                 ("Twitch ads are left out of recordings", ["tests/test_adskip.py"]),
                 ("a YouTube post is posted once YouTube has processed it", ["tests/test_youtube_processing.py"]),
+                ("YouTube scheduled uploads publish even when closed", ["tests/test_youtube_schedule.py"]),
                 ("caption language: picked per video or streamer, translated line by line in sync", ["tests/test_caption_lang.py"]),
                 ("a style without captions or heading: never asked of the AI", ["tests/test_style_parts.py"]),
                 ("YouTube limits wait instead of failing; videos gone from YouTube stop showing as posted", ["tests/test_yt_limits.py"]),

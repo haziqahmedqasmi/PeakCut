@@ -367,12 +367,18 @@ def _yt_token(acc) -> str:
     return acc["access_token"]
 
 
-def youtube_upload(acc, path: Path, title: str, description: str, tags: list, privacy: str):
+def youtube_upload(acc, path: Path, title: str, description: str, tags: list, privacy: str, publish_at: float | None = None):
     token = _yt_token(acc)
+    status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "embeddable": True,
+              "publicStatsViewable": True, "license": "youtube", "containsSyntheticMedia": False}
+    if publish_at:
+        from datetime import datetime, timezone
+        # YouTube requires private until publishAt, then automatically makes it public at that UTC time.
+        status["privacyStatus"] = "private"
+        status["publishAt"] = datetime.fromtimestamp(float(publish_at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     meta = {"snippet": {"title": re.sub(r"[<>]", "", title)[:100] or "Clip", "description": re.sub(r"[<>]", "", description)[:4900],
                         "tags": tags[:15], "categoryId": "20"},
-            "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "embeddable": True,
-                       "publicStatsViewable": True, "license": "youtube", "containsSyntheticMedia": False}}
+            "status": status}
     size = path.stat().st_size
     start = _check(httpx.post("https://www.googleapis.com/upload/youtube/v3/videos",
                               params={"uploadType": "resumable", "part": "snippet,status"}, json=meta,

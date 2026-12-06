@@ -48,7 +48,9 @@ def _mirror(p):
     job = jobs.get(p["job"])
     clip = next((c for c in job["clips"] if c["id"] == p["clip"]), None) if job else None
     if clip is not None:
-        clip.setdefault("posts", {})[p["id"]] = {k: p.get(k) for k in ("account", "account_name", "platform", "status", "url", "due_at", "error", "processing")}
+        entry = {k: p.get(k) for k in ("account", "account_name", "platform", "status", "url", "due_at", "error", "processing", "upload_at")}
+        entry["on_youtube"] = bool(p.get("remote_id"))
+        clip.setdefault("posts", {})[p["id"]] = entry
         jobs.save(job)
 
 
@@ -110,11 +112,15 @@ def enqueue(job, clip, account_ids, now=False, at=None, day=None, gap_min=None, 
                    and p["status"] in OPEN + ("posted",) for p in _mine()):
                 continue  # never post the same clip to the same account twice
             due = time.time() if now else at if at is not None else _next_slot(aid, gap_min, cap)
+            yt_sched = (not now and at is not None and acc["platform"] == "youtube"
+                        and c.get("privacy", "public") == "public" and due > time.time() + 60)
             p = {"id": secrets.token_hex(8), "user": ctx.uid(), "job": job["id"], "clip": clip["id"], "creator": job["creator"],
                  "account": aid, "account_name": acc["name"], "platform": acc["platform"], "status": "scheduled",
                  "due_at": due, "created": time.time(), "title": clip.get("title") or clip.get("hook") or "Clip",
                  "score": clip.get("score", 0), "tries": 0, "url": "", "remote_id": "", "error": None, "views": None,
                  "now": bool(now)}     # "Post now" was pressed: it goes out even while posting is paused
+            if yt_sched:
+                p.update(publish_at=due, upload_at=time.time())
             _posts.append(p)
             made.append(p)
         _save()
@@ -164,9 +170,15 @@ def _pacific_midnight() -> float:
     return (now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).timestamp()
 
 
+def _defer_upload(p, at: float, **fields):
+    """Push back the next upload try while keeping a chosen YouTube publishAt time intact."""
+    key = "upload_at" if p.get("publish_at") else "due_at"
+    p.update(**{key: at}, **fields)
+
+
 def _post(p):
     if p.get("platform") == "youtube" and time.time() < _yt_pause[0]:
-        p.update(due_at=_yt_pause[0] + 60)
+        _defer_upload(p, _yt_pause[0] + 60)
         _save()
         return
     job = jobs.get(p["job"])
@@ -175,7 +187,7 @@ def _post(p):
     try:
         if clip and clip.get("status") in ("queued", "rendering"):
             # the clip is being made again with new changes: post the new version once it's ready
-            p.update(status="scheduled", due_at=time.time() + 30)
+            _defer_upload(p, time.time() + 30, status="scheduled")
             _save()
             return
         if not clip or clip.get("status") != "done":
@@ -186,7 +198,17 @@ def _post(p):
         creator = creators.get(job["creator"]) or dict(creators.DEFAULTS, name="clips")
         title, cap = clip.get("title") or clip.get("hook") or "Clip", _caption(clip, creator)
         if acc["platform"] == "youtube":
-            rid, url = accounts.youtube_upload(acc, path, title, cap + "\n\n#Shorts", clip.get("hashtags", []), creator["privacy"])
+            pub_at = p.get("publish_at")
+            if pub_at is not None and pub_at <= time.time() + 60:
+                p["publish_at"] = None
+                if p["due_at"] < time.time():
+                    p["due_at"] = time.time()
+                pub_at = None
+            if pub_at:
+                rid, url = accounts.youtube_upload(acc, path, title, cap + "\n\n#Shorts", clip.get("hashtags", []),
+                                                   creator["privacy"], publish_at=pub_at)
+            else:
+                rid, url = accounts.youtube_upload(acc, path, title, cap + "\n\n#Shorts", clip.get("hashtags", []), creator["privacy"])
         elif acc["platform"] == "instagram":
             rid, url = accounts.instagram_upload(acc, path, f"{title}\n\n{cap}", job["id"])
         elif acc["platform"] == "tiktok":
@@ -195,7 +217,7 @@ def _post(p):
             raise RuntimeError("That kind of account is no longer supported.")
         if acc["platform"] == "youtube":
             # the file is there, but YouTube still processes it (its link shows "processing" until then): the post
-            # stays "posting" and becomes "posted" once YouTube says it's ready to watch (_processing below)
+            # stays "posting" and becomes "posted" (or "scheduled" until publish_at) once YouTube finishes (_processing below)
             p.update(status="posting", processing=True, uploaded_at=time.time(), remote_id=rid, url=url, error=None)
         else:
             p.update(status="posted", posted_at=time.time(), remote_id=rid, url=url, error=None)
@@ -205,8 +227,8 @@ def _post(p):
             # the app's own daily allowance from Google (every channel together) is used up: every YouTube post waits
             # until it resets (midnight Pacific time), then goes out in order. Nothing fails.
             _yt_pause[0] = _pacific_midnight()
-            p.update(status="scheduled", due_at=_yt_pause[0] + 60,
-                     error="YouTube's daily upload allowance is used up. It will post after it resets.")
+            _defer_upload(p, _yt_pause[0] + 60, status="scheduled",
+                          error="YouTube's daily upload allowance is used up. It will post after it resets.")
             _save()
             _mirror(p)
             return
@@ -215,15 +237,15 @@ def _post(p):
             # only fails again, so this clip waits for tomorrow (up to three days), and the card says why.
             p["waited"] = p.get("waited", 0) + 1
             lt = time.localtime(time.time() + 86400)
-            p.update(status="scheduled", due_at=time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 9, 0, 0, 0, 0, -1)),
-                     error="YouTube's daily upload limit for this channel was reached. It will post tomorrow.")
+            _defer_upload(p, time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 9, 0, 0, 0, 0, -1)), status="scheduled",
+                          error="YouTube's daily upload limit for this channel was reached. It will post tomorrow.")
             _save()
             _mirror(p)
             return
         p["tries"] += 1
         p["error"] = str(e)[-300:]
         if p["tries"] < 3 and clip and acc:
-            p.update(status="scheduled", due_at=time.time() + 600)  # try again in 10 minutes
+            _defer_upload(p, time.time() + 600, status="scheduled")  # try again in 10 minutes
         else:
             p["status"] = "failed"
             creators.log(p["creator"], f"Post failed on {p['account_name']}: {p['error']}")
@@ -240,19 +262,42 @@ def _go(p):
         pass
 
 
+def _due_uploads(now=None) -> list:
+    """Scheduled posts whose upload time has arrived and that have not already been uploaded."""
+    t = time.time() if now is None else now
+    return [p for p in list(_posts) if p["status"] == "scheduled" and not p.get("remote_id")
+            and (p.get("upload_at") if p.get("upload_at") is not None else p["due_at"]) <= t and p.get("user")]
+
+
+def _finish_remote_due():
+    """Remote-scheduled posts (already on YouTube with publishAt) become posted once their publish time arrives."""
+    now = time.time()
+    due = [p for p in list(_posts) if p["status"] == "scheduled" and p.get("remote_id") and p["due_at"] <= now and p.get("user")]
+    for p in due:
+        with _lock:
+            if p["status"] != "scheduled" or not p.get("remote_id") or p["due_at"] > now:
+                continue
+            p.update(status="posted", processing=False, posted_at=p["due_at"], error=None)
+        with ctx.as_user(p["user"]):
+            creators.log(p["creator"], f"Posted to {p['account_name']}: {p.get('title', '')}")
+            _mirror(p)
+    if due:
+        _save()
+
+
 def _run():
     # Posts go out on time: the queue is looked at every 3 seconds, and each due post uploads on its own thread,
     # so nine posts planned for 6 pm all start at 6 pm instead of waiting behind each other's uploads.
     while True:
         time.sleep(3)
-        due = [p for p in list(_posts) if p["status"] == "scheduled" and p["due_at"] <= time.time() and p.get("user")]
-        for p in due:
+        _finish_remote_due()
+        for p in _due_uploads():
             try:
                 with ctx.as_user(p["user"]):
-                    if accounts.settings()["paused"] and not p.get("now"):
-                        continue        # paused stops the queue; a clip you pressed "Post now" on still goes
+                    if accounts.settings()["paused"] and not p.get("now") and not p.get("publish_at"):
+                        continue        # paused stops the queue; a clip pressed with Post now or scheduled for YouTube still uploads
                     with _lock:
-                        if p["status"] != "scheduled":
+                        if p["status"] != "scheduled" or p.get("remote_id"):
                             continue
                         p["status"] = "posting"
                 threading.Thread(target=_go, args=(p,), daemon=True).start()
@@ -280,9 +325,10 @@ GONE_CHECK, _gone_at = 6 * 3600, [0.0]
 
 def check_gone(days=14):
     """Every few hours: YouTube posts from the last two weeks that YouTube no longer has (deleted on the channel, or
-    taken down) stop showing as posted, and say what happened."""
-    recent = [p for p in list(_posts) if p.get("platform") == "youtube" and p["status"] == "posted" and p.get("remote_id")
-              and p.get("user") and time.time() - float(p.get("posted_at") or 0) < days * 86400]
+    taken down) stop showing as posted or scheduled, and say what happened."""
+    recent = [p for p in list(_posts) if p.get("platform") == "youtube" and p.get("remote_id") and p.get("user")
+              and ((p["status"] == "posted" and time.time() - float(p.get("posted_at") or 0) < days * 86400)
+                   or (p["status"] == "scheduled" and time.time() - float(p.get("uploaded_at") or 0) < days * 86400))]
     changed = False
     for uid in {p["user"] for p in recent}:
         try:
@@ -331,8 +377,12 @@ def check_processing():
                         state, why = states.get(p["remote_id"], ("uploaded", ""))
                         late = time.time() - p.get("uploaded_at", time.time()) > PROCESSING_MAX
                         if state == "processed" or (state == "uploaded" and late):
-                            p.update(status="posted", processing=False, posted_at=time.time(), error=None)
-                            creators.log(p["creator"], f"Posted to {p['account_name']}: {p.get('title', '')}")
+                            if p.get("publish_at") and p["due_at"] > time.time():
+                                p.update(status="scheduled", processing=False, error=None)
+                                creators.log(p["creator"], f"Scheduled on {p['account_name']}: {p.get('title', '')}")
+                            else:
+                                p.update(status="posted", processing=False, posted_at=time.time(), error=None)
+                                creators.log(p["creator"], f"Posted to {p['account_name']}: {p.get('title', '')}")
                         elif state in ("failed", "rejected", "deleted"):
                             msg = REASONS.get(why) or ("The video was deleted on YouTube." if state == "deleted" else f"YouTube couldn't finish the video ({why or state}).")
                             p.update(status="failed", processing=False, error=msg)
@@ -345,6 +395,7 @@ def check_processing():
             pass
     if waiting:
         _save()
+    _finish_remote_due()
 
 
 def _stats_for(recent):
@@ -375,11 +426,17 @@ def _stats():
         time.sleep(1800)
 
 
+def _require_editable(p, missing_msg: str):
+    if p and p.get("remote_id"):
+        raise ValueError("This video is already uploaded to YouTube. Manage it in YouTube Studio.")
+
+
 def cancel(pid):
     with _lock:
         p = next((p for p in _mine() if p["id"] == pid), None)
         if not p or p["status"] != "scheduled":
             raise ValueError("Only posts that are still waiting can be cancelled.")
+        _require_editable(p, "cancel")
         p["status"] = "cancelled"
         _save()
     _mirror(p)
@@ -390,7 +447,12 @@ def retry(pid):
         p = next((p for p in _mine() if p["id"] == pid), None)
         if not p or p["status"] not in ("failed", "cancelled"):
             raise ValueError("Only failed or cancelled posts can be retried.")
-        p.update(status="scheduled", due_at=time.time(), tries=0, error=None)
+        if p.get("publish_at") and p["publish_at"] > time.time() + 60:
+            p.update(status="scheduled", due_at=p["publish_at"], upload_at=time.time(), remote_id="", url="",
+                     removed=False, tries=0, error=None)
+        else:
+            p.update(status="scheduled", due_at=time.time(), publish_at=None, upload_at=None, remote_id="", url="",
+                     removed=False, tries=0, error=None)
         _save()
     _mirror(p)
 
@@ -402,7 +464,10 @@ def move(pid, at):
         p = next((p for p in _mine() if p["id"] == pid), None)
         if not p or p["status"] != "scheduled":
             raise ValueError("Only posts that are still waiting can be moved.")
+        _require_editable(p, "move")
         p.update(due_at=t, waited=0)
+        if p.get("publish_at"):
+            p["publish_at"] = t
         _save()
     _mirror(p)
     return _row(p, {})
@@ -414,7 +479,8 @@ def post_now(pid):
         p = next((p for p in _mine() if p["id"] == pid), None)
         if not p or p["status"] != "scheduled":
             raise ValueError("Only posts that are still waiting can be posted now.")
-        p.update(due_at=time.time(), now=True)
+        _require_editable(p, "post")
+        p.update(due_at=time.time(), publish_at=None, upload_at=None, now=True)
         _save()
     _mirror(p)
 
@@ -432,6 +498,7 @@ def posted() -> int:
 def _row(p, names) -> dict:
     """One post as the schedule shows it: never the owner's id, plus the clip's cover picture when it still exists."""
     r = {k: v for k, v in p.items() if k not in ("user", "remote_id", "tries", "waited")}
+    r["on_youtube"] = bool(p.get("remote_id"))
     r["creator_name"] = names.get(p.get("creator"), "")
     r["at"] = p.get("posted_at") if p["status"] == "posted" and p.get("posted_at") else p["due_at"]
     job = jobs.get(p["job"])
@@ -484,7 +551,8 @@ def overview() -> dict:
     names = {c["id"]: c["name"] for c in all_cs}
     queue = sorted((p for p in _posts if p["status"] in OPEN), key=lambda p: p["due_at"])
     done = sorted((p for p in _posts if p["status"] in ("posted", "failed")), key=lambda p: -(p.get("posted_at") or p["due_at"]))[:15]
-    show = [{**{k: v for k, v in p.items() if k != "user"}, "creator_name": names.get(p["creator"], "")} for p in queue + done]
+    show = [{**{k: v for k, v in p.items() if k not in ("user", "remote_id")}, "on_youtube": bool(p.get("remote_id")),
+             "creator_name": names.get(p["creator"], "")} for p in queue + done]
     # last 14 days, oldest first, for the home graph
     days = [_day(time.time() - 86400 * i) for i in range(13, -1, -1)]
     made, posted, views = {d: 0 for d in days}, {d: 0 for d in days}, {d: 0 for d in days}
