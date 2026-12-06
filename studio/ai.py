@@ -644,6 +644,19 @@ def _media_parts(images=None, audio=None) -> list:
     return parts
 
 
+_GEMINI_SCHEMA_ERRORS = (
+    "schema",
+    "responsemimetype",
+    "response_mime_type",
+    "json mode",
+    "json_mode",
+    "application/json",
+    "controlled generation",
+    "thinking",         # a model that rejects thinkingConfig or temperature still answers a plain request
+    "temperature",
+)
+
+
 def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, audio=None, thinking=""):
     url = f"{base_url()}/{_gem(model)}:generateContent"
     headers = {"x-goog-api-key": key()}
@@ -654,8 +667,9 @@ def _gemini(model, prompt, schema, timeout=None, temperature=0.4, images=None, a
     body = {"contents": [{"role": "user", "parts": media + [{"text": prompt}]}], "generationConfig": gen}
     r = httpx.post(url, json=body, headers=headers, timeout=timeout or 120)
     used_plain = False
-    if r.status_code in (400, 422) and "api key" not in r.text.lower() and "api_key" not in r.text.lower():
-        # Models like Gemma in the Gemini list support generateContent without responseSchema.
+    low = (r.text or "").lower() if r.status_code in (400, 422) else ""
+    if low and any(t in low for t in _GEMINI_SCHEMA_ERRORS):
+        # Models like Gemma in the Gemini list support generateContent without responseSchema, JSON mode, thinking or temperature.
         plain = {"contents": [{"role": "user", "parts": media + [{"text": _wrapped(prompt, schema)}]}]}
         r = httpx.post(url, json=plain, headers=headers, timeout=timeout or 120)
         used_plain = True
