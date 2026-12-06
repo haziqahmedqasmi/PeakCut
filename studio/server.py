@@ -26,7 +26,7 @@ from . import admin as admins
 from . import campaigns, discover, rising
 from . import account, load, shortcut, updates
 from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, templates, transcribe, usage)
+               myfonts, profiles, render, safe, templates, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
 
@@ -1850,6 +1850,38 @@ def caption_font(name: str):
         raise HTTPException(404, "No such font")
     return FileResponse(Path(render.__file__).resolve().parent / "fonts" / name, media_type="font/ttf",
                         headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/api/fonts/file")
+def my_font_file(k: str = ""):
+    """A font from the my-fonts folder, so the Styles page shows it in its real look. Only fonts in the list are
+    sent, so a name can never point at a file outside the folder."""
+    f = myfonts.get(k)
+    if not f:
+        raise HTTPException(404, "No such font")
+    kind = "font/otf" if f["path"].suffix.lower() == ".otf" else "font/ttf"
+    return FileResponse(f["path"], media_type=kind, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/fonts/folder")
+def my_fonts_folder(request: Request):
+    """Where people's own caption fonts go: told to the owner, who is the one who can put files there."""
+    _admin(request)
+    return {"folder": str(myfonts.folder().resolve()), "open": _on_this_computer(request)}
+
+
+@app.post("/api/fonts/open")
+def my_fonts_open(request: Request):
+    from . import storage
+    _admin(request)
+    if not _on_this_computer(request):
+        raise HTTPException(400, "The folder can only be opened on the computer PeakCut runs on.")
+    try:
+        myfonts.write_note()
+        storage.open_folder(myfonts.folder())
+    except OSError as e:
+        raise HTTPException(500, "Couldn't open the folder: " + safe.friendly(e, 200))
+    return {"ok": True}
 
 
 @app.get("/api/my-campaigns")

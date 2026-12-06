@@ -6,7 +6,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates
+from . import config, myfonts, roman, split, templates
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -34,26 +34,27 @@ class _Font:
     word can grow without pushing its neighbours, and the heading box fits its text."""
     _cache: dict = {}
 
-    def __init__(self, name):
-        import struct
-        path = Path(__file__).resolve().parent / "fonts" / FONT_FILES.get(name, FONT_FILES["Poppins ExtraBold"])
-        d = path.read_bytes()
-        tables = {}
-        for i in range(struct.unpack(">H", d[4:6])[0]):
-            tag, _, off, _ = struct.unpack(">4sIII", d[12 + 16 * i: 28 + 16 * i])
-            tables[tag] = off
-        self.upm = struct.unpack(">H", d[tables[b"head"] + 18: tables[b"head"] + 20])[0]
-        o = tables[b"OS/2"]
-        self.asc, self.desc = struct.unpack(">HH", d[o + 74: o + 78])      # what the renderer sizes the font by
-        self.cap = struct.unpack(">h", d[o + 88: o + 90])[0] or int(self.upm * 0.7)
+    def __init__(self, path: Path):
+        info = myfonts.read_info(path)
+        self.upm, self.asc, self.desc, self.cap = info["upm"], info["asc"], info["desc"], info["cap"]
         self.path = str(path)
         self._pil = {}
 
     @classmethod
     def get(cls, name):
-        if name not in cls._cache:
-            cls._cache[name] = cls(name)
-        return cls._cache[name]
+        """A bundled font by its name, or a font someone brought by its "my:" key. One that has gone from the
+        my-fonts folder (or cannot be read) is measured as the default font, which is what the clip falls back to."""
+        own = myfonts.get(name)
+        path = own["path"] if own else Path(__file__).resolve().parent / "fonts" / FONT_FILES.get(name, FONT_FILES["Poppins ExtraBold"])
+        try:
+            key = (str(path), path.stat().st_mtime_ns)
+            if key not in cls._cache:
+                cls._cache[key] = cls(path)
+            return cls._cache[key]
+        except Exception:  # noqa: BLE001 - a broken font file: measure (and draw) with the default instead
+            if name == "Poppins ExtraBold":
+                raise
+            return cls.get("Poppins ExtraBold")
 
     def em(self, size):
         return size * self.upm / (self.asc + self.desc)
@@ -71,6 +72,12 @@ class _Font:
     def cap_shift(self, size):
         """How far below the anchor the middle of a capital letter sits when text is centred on a point."""
         return ((self.asc - self.desc) / 2 - self.cap / 2) * size / (self.asc + self.desc)
+
+
+def font_name(name) -> str:
+    """The name the caption file asks for: a bundled font's own name, or the name inside a brought font's file."""
+    own = myfonts.get(name)
+    return own["name"] if own else name if name in FONT_FILES else "Poppins ExtraBold"
 
 
 # The heading may end with an emoji ("bro gave up on his own race 😭"). The caption renderer cannot draw colour emoji,
@@ -161,6 +168,7 @@ def install_fonts():
     for f in src.glob("*.ttf"):
         if not (config.FONTS_DIR / f.name).exists():
             shutil.copyfile(f, config.FONTS_DIR / f.name)
+    myfonts.write_note()
 
 
 LAYOUTS = {"blur": "Full frame + blurred fill", "zoom": "Zoomed in + blurred fill", "crop": "Fill the screen (centre crop)",
@@ -273,7 +281,7 @@ def _hook_events(hook, dur, y, info=None, look=None):
     span = f"{_ts(0)},{_ts(dur)}"
     ev = [f"Dialogue: 3,{span},Hook,,0,0,0,,{{\\an7\\pos(0,0)\\fad(160,0)\\c&H{boxc}&\\p1}}{box}{{\\p0}}"] if boxed else []
     edge = look.get("outline", 0 if boxed else 6) if look else 0          # a black edge round the letters
-    txt = (f"\\fn{font}\\c&H{ink}&" + (f"\\bord{edge}\\3c&H000000&" if edge else "")) if look else ""
+    txt = (f"\\fn{font_name(font)}\\c&H{ink}&" + (f"\\bord{edge}\\3c&H000000&" if edge else "")) if look else ""
     for i, line in enumerate(lines):
         mid = y - line_h * (len(lines) - 1) / 2 + i * line_h
         cx = W / 2
@@ -371,7 +379,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{st['font']},{st['size']},&H00{st['base']},&H00{st['base']},&H00000000,&H70000000,0,0,0,0,100,100,0,0,1,{st['outline']},{st['shadow']},5,0,0,0,1
+Style: Cap,{font_name(st['font'])},{st['size']},&H00{st['base']},&H00{st['base']},&H00000000,&H70000000,0,0,0,0,100,100,0,0,1,{st['outline']},{st['shadow']},5,0,0,0,1
 Style: Hook,{HOOK['font']},{HOOK['size']},&H00{HOOK['ink']},&H00{HOOK['ink']},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 Style: Note,{HOOK['font']},46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,4,0,5,0,0,0,1
 
@@ -742,13 +750,26 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
         shutil.rmtree(work, ignore_errors=True)
 
 
+def copy_fonts(dst: Path, look=None):
+    """The fonts the caption step may draw with, into one folder: the bundled ones, and any the look's captions or
+    heading use from the my-fonts folder."""
+    dst.mkdir(exist_ok=True)
+    for f in config.FONTS_DIR.glob("*.ttf"):
+        shutil.copyfile(f, dst / f.name)
+    for i, key in enumerate(sorted({(look or {}).get(p, {}).get("font") for p in ("cap", "hook")} - {None})):
+        own = myfonts.get(key)                          # a font someone brought: under a short name of its own,
+        if own:                                         # so it can never replace one of the fonts above
+            try:
+                shutil.copyfile(own["path"], dst / f"own{i}{own['path'].suffix.lower()}")
+            except OSError:
+                pass     # gone since it was picked: the renderer falls back to another font and the clip is still made
+
+
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
                info, extras, meta, picture="") -> dict:
     global _qsv_ok
     (work / f"{name}.ass").write_text(ass, encoding="utf-8")
-    (work / "f").mkdir()
-    for f in config.FONTS_DIR.glob("*.ttf"):
-        shutil.copyfile(f, work / "f" / f.name)
+    copy_fonts(work / "f", look)
     more, last, n, frame = [], "v1", 1, {}
     if cam:                                              # the cam's rounded corners and border: pictures, as inputs
         for k, f in cam_frame(cam, look.get("cam_style"), work, name).items():

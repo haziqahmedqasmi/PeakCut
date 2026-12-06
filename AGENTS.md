@@ -62,6 +62,10 @@ are there, and only then offer to delete the old folder. Never delete anything w
 - **Adding a spoken language**: add a row to `MODELS` in `studio/fetch_model.py`. Any NVIDIA NeMo transducer model
   exported for sherpa-onnx works; its word pieces must mark word starts with `▁`. The language a video is in comes
   from `options["lang"]` (or a creator's `lang`) and is passed to `transcribe.transcribe(..., lang=...)`.
+- **Caption fonts**: the bundled ones are `FONTS` in `studio/templates.py` (each with its licence in `studio/fonts`).
+  People add their own as `.ttf` or `.otf` files in the `my-fonts` folder of the data folder (`studio/myfonts.py`,
+  keys `my:<file name>`). A style whose font has gone falls back to the default; the caption file names a brought
+  font by the name inside it (`render.font_name`), and `render.copy_fonts` copies it in for ffmpeg.
 - **Clips are rendered in a short temporary folder** and moved into place (`render.render_clip`): ffmpeg's caption
   step cannot open paths longer than 260 characters on Windows.
 - **Secrets** are read from the environment or from files named by `*_FILE` settings. Never write a key, a real

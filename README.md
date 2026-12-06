@@ -152,6 +152,14 @@ offers to download it. Set a creator's language on their Setup page so their liv
 It understands Modern Standard Arabic and everyday dialects, and the AI turns English words said in between
 back into English. Captions on the clips are in English.
 
+### Your own caption fonts
+
+Put any `.ttf` or `.otf` font file in the `my-fonts` folder inside the data folder, and it can be picked for
+captions and headings in **Styles**, under "Your fonts". The owner sees where the folder is under the font list,
+with an **Open it** link when PeakCut is opened on the computer it runs on. If a font is taken out of the folder
+later, styles that used it go back to the default font. Check that a font's licence lets you use it in videos you
+publish. `PEAKCUT_MY_FONTS` points at another folder.
+
 ## Settings
 
 Everything is set through environment variables, normally in a `.env` file next to this README.

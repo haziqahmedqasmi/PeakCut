@@ -2132,6 +2132,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 .tp9.f-cam .tp9-cam{outline:1px dashed rgba(255,255,255,.9);outline-offset:-5px}
 .tp9-cam.drag::after{display:none}
 .tpe-note{font-size:12.5px;color:var(--dim);margin:0 0 10px;line-height:1.45}
+.tpe-note.tpe-mine{margin:10px 0 6px;overflow-wrap:anywhere}
 .tpe-cam{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .camf{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr;gap:18px;align-items:start}
 .camf-pic{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--muted);user-select:none}
@@ -5280,10 +5281,12 @@ const tplAll = () => [...S.tpl.own, ...S.tpl.builtin];
 const tplOf = id => tplAll().find(t => t.id === id) || null;
 const tplItems = () => tplAll().map(t => ({v: t.id, label: t.name + (t.id === S.tpl.default ? " (default)" : ""), prev: tplPrev(t.look, {mini: true})}));
 function tplFonts() {            // the caption fonts, so previews use the same letters as the clips
-  if ($("#tplfonts") || !Object.keys(S.tpl.fonts || {}).length) return;
-  const st = document.createElement("style"); st.id = "tplfonts";
-  st.textContent = Object.entries(S.tpl.fonts).map(([n, f]) => `@font-face{font-family:"pcf ${n}";src:url(/fonts/${f}) format("truetype");font-display:swap}`).join("");
-  document.head.append(st);
+  const mine = Object.keys(S.tpl.my_fonts || {}), sig = [...Object.keys(S.tpl.fonts || {}), ...mine].join("|");
+  let st = $("#tplfonts"); if (!sig || st?.dataset.sig === sig) return;      // drawn again only when the list changes
+  if (!st) { st = document.createElement("style"); st.id = "tplfonts"; document.head.append(st); }
+  st.dataset.sig = sig;
+  st.textContent = Object.entries(S.tpl.fonts || {}).map(([n, f]) => `@font-face{font-family:"pcf ${n}";src:url(/fonts/${f}) format("truetype");font-display:swap}`).join("")
+    + mine.map(k => `@font-face{font-family:"pcf ${k}";src:url(/api/fonts/file?k=${encodeURIComponent(k)});font-display:swap}`).join("");
 }
 const TPL_WORDS = ["no", "way", "he", "actually", "did", "that", "bro", "this", "is", "insane"];
 // campGeo for a style: with the streamer's cam stacked at the top or bottom, the game fills the rest of the frame,
@@ -5636,8 +5639,13 @@ function tplCtl() {
   const range = (path, label, min, max, val, fmt) => `<div class="tpe-row"><span>${label}</span><div class="tpe-rng"><input type="range" min="${min}" max="${max}" value="${val}" data-tr="${path}"><b>${fmt(val)}</b></div></div>`;
   const toggle = (path, label, on) => `<label class="tpe-row tpe-tog"><span>${label}</span><input type="checkbox" class="sw-tog" data-tt="${path}"${on ? " checked" : ""}></label>`;
   const place = (path, v) => `<div class="tpe-row"><span>Place</span><div class="tpe-place"><b>${v == null ? "Automatic" : `${Math.round(v)}% down`}</b>${v == null ? "" : `<button type="button" class="btn sm ghost" data-act="tplauto" data-k="${path}">Automatic</button>`}</div></div>`;
-  const fonts = path => { const cur = path.split(".").reduce((o, k) => o[k], E.look);
-    return `<div class="tpe-fonts">${Object.keys(S.tpl.fonts || {}).map(f => tile(path, f, `<span style="font-family:'pcf ${esc(f)}'">${esc(f)}</span>`, cur === f)).join("")}</div>`; };
+  tplFonts();
+  if (S.fontDir === undefined) { S.fontDir = null; api("/api/fonts/folder").then(r => { S.fontDir = r; tplCtl(); }).catch(() => {}); }   // only the owner gets an answer
+  const fonts = path => { const cur = path.split(".").reduce((o, k) => o[k], E.look), mine = S.tpl.my_fonts || {}, dir = S.fontDir;
+    const list = (keys, label) => `<div class="tpe-fonts">${keys.map(f => tile(path, f, `<span style="font-family:'pcf ${esc(f)}'">${esc(label(f))}</span>`, cur === f)).join("")}</div>`;
+    return list(Object.keys(S.tpl.fonts || {}), f => f)
+      + (Object.keys(mine).length ? `<p class="tpe-note tpe-mine">Your fonts</p>${list(Object.keys(mine), f => mine[f])}` : "")
+      + (dir ? `<p class="tpe-note tpe-mine">Add your own: put .ttf or .otf files in <code>${esc(dir.folder)}</code>, then open Styles again.${dir.open ? ` <a href="#" data-act="fontopen">Open it</a>` : ""}</p>` : ""); };
   const presets = (list, part, look) => `<div class="tpe-sec tpe-presets ${E.tab}"><h4>Presets</h4><div class="tpe-pre">${list.map(([name, v], i) =>
     `<button type="button" class="tpe-opt${same(part, v) ? " on" : ""}" data-act="tplpre" data-k="${E.tab}" data-i="${i}">${E.tab === "heading" ? hookSample(v) : E.tab === "captions" ? capSample(v, i) : tplPrev(look(v), {mini: true, play: `pre-${E.tab}-${i}`, video: false})}<em>${esc(name)}</em></button>`).join("")}</div></div>`;
   // a caption preset as its captions alone, as big as the tile allows (fewer words at a time, bigger), still moving
@@ -6682,6 +6690,7 @@ document.addEventListener("click", async e => {
     }
     if (a === "updlater") { try { localStorage.setItem("peakcut_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
     if (a === "storopen") { await send("/api/storage/open"); return; }
+    if (a === "fontopen") { await send("/api/fonts/open"); return; }
     if (a === "storchange") { S.storOpen = !S.storOpen; S.storNew = ""; return drawSettings(); }
     if (a === "storpick") {
       b.disabled = true;

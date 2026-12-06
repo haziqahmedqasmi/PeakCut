@@ -11,13 +11,20 @@ import secrets
 import threading
 from pathlib import Path
 
-from . import config, ctx
+from . import config, ctx, myfonts
 
 # The fonts a caption can use: the name the renderer knows it by -> the file in studio/fonts
 FONTS = {"Poppins ExtraBold": "Poppins-ExtraBold.ttf", "Poppins Black": "Poppins-Black.ttf", "Anton": "Anton-Regular.ttf",
          "Archivo Black": "ArchivoBlack-Regular.ttf", "Bebas Neue": "BebasNeue-Regular.ttf", "Bangers": "Bangers-Regular.ttf",
          "Luckiest Guy": "LuckiestGuy-Regular.ttf", "Lilita One": "LilitaOne-Regular.ttf", "Titan One": "TitanOne-Regular.ttf",
          "Permanent Marker": "PermanentMarker-Regular.ttf", "Righteous": "Righteous-Regular.ttf"}
+
+
+def font_ok(name) -> bool:
+    """A font a style can use: one of the bundled ones, or one in the my-fonts folder (gone from it: not any more)."""
+    return name in FONTS or myfonts.get(name) is not None
+
+
 # how the word being said stands out: grows in its colour, sits in a box of that colour, the said words fill with it, or nothing
 ANIMS = {"pop": "Pop", "box": "Box", "fill": "Fill", "none": "Plain"}
 LAYOUTS = ("blur", "zoom", "crop", "left", "right", "fit", "split", "gameplay", "podcast")
@@ -93,7 +100,7 @@ def clean_look(raw) -> dict:
     c = raw.get("cap") if isinstance(raw.get("cap"), dict) else {}
     h = raw.get("hook") if isinstance(raw.get("hook"), dict) else {}
     cap = {"show": bool(c.get("show", True)), "anim": c.get("anim") if c.get("anim") in ANIMS else _CAP["anim"],
-           "font": c.get("font") if c.get("font") in FONTS else _CAP["font"],
+           "font": c.get("font") if font_ok(c.get("font")) else _CAP["font"],
            "color": _hex(c.get("color"), _CAP["color"]), "hi": _hex(c.get("hi"), _CAP["hi"]),
            "key": _hex(c.get("key"), _hex(c.get("color"), _CAP["key"])),
            "outline": _num(c.get("outline"), 0, 14, _CAP["outline"]), "shadow": bool(c.get("shadow")),
@@ -102,7 +109,7 @@ def clean_look(raw) -> dict:
            "pop": _num(c.get("pop"), 100, 120, _CAP["pop"]), "y": _pct(c.get("y")),
            "bg": bool(c.get("bg")), "bgc": _hex(c.get("bgc"), _CAP["bgc"])}
     hook = {"show": bool(h.get("show", True)), "y": _pct(h.get("y")),
-            "font": h.get("font") if h.get("font") in FONTS else _HOOK["font"], "color": _hex(h.get("color"), _HOOK["color"]),
+            "font": h.get("font") if font_ok(h.get("font")) else _HOOK["font"], "color": _hex(h.get("color"), _HOOK["color"]),
             "bg": bool(h.get("bg", True)), "bgc": _hex(h.get("bgc"), _HOOK["bgc"])}
     hook["outline"] = _num(h.get("outline"), 0, 14, 0 if hook["bg"] else 6)     # a black edge round the letters
     hook["size"] = _num(h.get("size"), 60, 160, 96)                                # 96: the classic heading's size
@@ -178,11 +185,15 @@ def all_templates() -> dict:
     from . import render                 # (render uses this module, so it is fetched here)
     d = _read()
     hq = lambda t: dict(t, hq=render.needed_height(t["look"]) > 1080)                         # noqa: E731
+    mine = myfonts.fonts()
+    names = [*FONTS, *mine]
     return {"builtin": [hq(dict(t, builtin=True)) for t in copy.deepcopy(BUILTIN)], "own": [hq(t) for t in d["list"]],
             "default": default_id(d), "fonts": dict(FONTS), "anims": ANIMS, "layouts": LAYOUT_NAMES,
+            # fonts from the my-fonts folder: key -> the name inside the file, shown in the list
+            "my_fonts": {k: f["name"] for k, f in mine.items()},
             # how big each font's letters are for its caption size, so the browser preview matches the clip
-            "em": {n: round(render._Font.get(n).em(1), 4) for n in FONTS},
-            "hk": {n: round(render.hook_scale(n), 4) for n in FONTS},
+            "em": {n: round(render._Font.get(n).em(1), 4) for n in names},
+            "hk": {n: round(render.hook_scale(n), 4) for n in names},
             "sample_cam": _sample_cam_quiet(), "sample_v": sample_v()}
 
 
