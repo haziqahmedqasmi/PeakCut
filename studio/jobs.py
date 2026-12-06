@@ -853,7 +853,14 @@ def render_one(job, clip, words):
                     pass
         # the last word on it: whatever was said, nothing is drawn in Hindi or Urdu script
         # (Urdu or Hindi asked for in their own script: drawn in it; any other language: never Hindi or Urdu script)
-        script = tl if tl in ("hi", "ur") and raw and clip.get("trans_for") == span + [tl] else ""
+        if tl in ("hi", "ur"):
+            script = tl if raw and clip.get("trans_for") == span + [tl] else ""
+        elif tl == "vi":   # captions picked in Vietnamese: the Vietnamese font, when the captions really are Vietnamese
+            script = "vi" if raw and (spoken == "vi" or clip.get("trans_for") == span + [tl]) else ""
+        elif not tl and spoken == "vi":   # Vietnamese spoken and left as spoken: its letters need that font too
+            script = "vi" if raw else ""
+        else:
+            script = ""
         local.update(script=script, cap_lang=tl)
         near = [dict(w, s=w["s"] - off, e=w["e"] - off) for w in (raw if script or not raw else roman.words(raw))]
         who = creators.get(job["creator"]) if job.get("creator") else None

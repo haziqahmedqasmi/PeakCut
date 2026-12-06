@@ -53,6 +53,11 @@ check("Urdu captions are drawn with an Urdu font, a whole line at a time",
       "Noto Nastaliq Urdu" in ass and "یار {\c&H00F0FF&}یہ" in ass and "\pos(540," in ass, ass[-400:])
 hw = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("यार यह क्या है".split())]
 check("Hindi captions are drawn with a Devanagari font", "Noto Sans Devanagari" in render.build_ass(hw, 0, 3, "", "bounce", [], 400, 1400, script="hi"))
+vw = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("anh em đã thắng rồi đấy".split())]
+check("Vietnamese captions are drawn with a font that has the Vietnamese letters", "Be Vietnam Pro Bold" in render.build_ass(vw, 0, 3, "", "bounce", [], 400, 1400, script="vi"))
+check("a heading with a single Vietnamese-only letter is drawn in the Vietnamese font too",
+      "\\fnBe Vietnam Pro Bold" in render.build_ass(vw, 0, 3, "Clip hay ơi", "bounce", [], 400, 1400, script="vi")
+      and "\\fnBe Vietnam Pro Bold" not in render.build_ass(vw, 0, 3, "Clip hay thoi", "bounce", [], 400, 1400, script="vi"))
 check("a language that isn't on the list changes nothing", brain.translate_captions(said, "xx")[0] == said)
 
 # the language is kept per video and per streamer
