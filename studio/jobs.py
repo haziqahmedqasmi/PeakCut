@@ -771,6 +771,15 @@ def render_one(job, clip, words):
             clip["end"] = new_end
         if clip["end"] <= clip["start"]:
             raise RuntimeError(f"Invalid clip timestamps: start ({clip['start']:.2f}s) must be before end ({clip['end']:.2f}s).")
+        # The gameplay layout puts the webcam in the corner. A clip can be switched to it when it is re-made,
+        # on a video that was made with another layout and so never had a webcam looked for: the look is made
+        # here, on the render worker, rather than in the web request that asked for the re-make. The answer,
+        # including "there is none", is kept on the video so it is looked at once.
+        if ((clip.get("look") or {}).get("layout") or clip.get("layout")) == "gameplay" and not clip.get("facecam"):
+            box = _facecam_at(job, src)
+            if box:
+                clip["facecam"] = box
+                save(job)
         if not clip.get("heard") and not clip.get("version") and not clip.get("listen_error") and can_listen():
             try:                         # the first time only: a clip someone has re-trimmed keeps their cut
                 usage.set_context(job.get("creator"), job.get("title") or "")
@@ -1200,14 +1209,12 @@ def _covers(words: list, start: float, end: float) -> bool:
     return len(inside) >= 25 * minutes and inside[-1]["s"] >= start + 0.85 * (end - start)
 
 
-def _facecam(job) -> list | None:
-    """Where the webcam is in the source: once for the whole video, for every clip of it.
+def _webcam_in(path) -> list | None:
+    """Where the webcam is in this file, as [x, y, w, h], or None. Only a sure answer is used.
 
-    Only a sure answer is used. A box that is a scoreboard drawn over the game would
-    put a picture of a scoreboard in the corner of the clip. One frame is also shown to
-    the AI, which tells a person from a game character better than any measurement can;
-    what it says is measured again on the picture, so it cannot do any harm."""
-    path = job.get("source_path")
+    A box that is a scoreboard drawn over the game would put a picture of a scoreboard in the corner of
+    the clip. One frame is also shown to the AI, which tells a person from a game character better than
+    any measurement can; what it says is measured again on the picture, so it cannot do any harm."""
     if not path or not Path(path).is_file():
         return None
     try:
@@ -1216,8 +1223,39 @@ def _facecam(job) -> list | None:
         return None
     if not box or box.get("conf") != "high":
         return None
-    job["facecam"] = [box["x"], box["y"], box["w"], box["h"]]
-    return job["facecam"]
+    return [box["x"], box["y"], box["w"], box["h"]]
+
+
+def _facecam(job) -> list | None:
+    """Where the webcam is in the source: once for the whole video, for every clip of it.
+
+    A look that finds nothing is remembered as well (`facecam_checked`), so a video without a webcam is
+    looked at once and never again, not once per clip and not once per re-make."""
+    if job.get("facecam") or job.get("facecam_checked"):
+        return job.get("facecam")
+    box = _webcam_in(job.get("source_path"))
+    job["facecam"], job["facecam_checked"] = box, True
+    if job.get("dir"):
+        save(job)
+    return box
+
+
+def _facecam_at(job, src) -> list | None:
+    """The webcam box for a clip being made now, looked for in `src` when the video has none known yet.
+
+    Runs on the render worker, so the look costs the person waiting nothing: a clip switched to the
+    gameplay layout when it is re-made may be the first thing to need a webcam on a video made with
+    another layout. Only a file that is still here can be looked at (the video, or a live clip's own
+    saved piece of the stream); the answer, including "there is none", is kept on the video."""
+    if known := job.get("facecam"):
+        return known
+    if job.get("facecam_checked"):
+        return None
+    box = _webcam_in(src) or _webcam_in(job.get("source_path"))
+    job["facecam"], job["facecam_checked"] = box, True
+    if job.get("dir"):
+        save(job)
+    return box
 
 
 def _run_job(job):
@@ -1490,7 +1528,7 @@ def _run_job(job):
             else:                          # no description of their own: 3 to 5 fitting hashtags go at the end of the AI's
                 hashtags.apply(c, words, job["title"], job["uploader"], game)
             # Only the gameplay layout uses a webcam, so it is only looked for then, and only once: a
-            # stream with no webcam is not looked for again on every clip of it.
+            # video (or recording) with no webcam is not looked at again for its next clip.
             if o["layout"] == "gameplay" and face is False:
                 face = _facecam(job)
             if face:
