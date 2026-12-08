@@ -254,15 +254,16 @@ class Session:
         One frame goes to the AI as well, and whatever it says is measured again on the
         picture. A stream where the webcam is a square picture along the right edge, or
         one where there is no webcam at all and the game has panels of its own, is told
-        apart from a real camera by what moves: a person sits still, the game does not."""
+        apart from a real camera by what moves: a person sits still, the game does not.
+        A look that finds nothing is remembered too, so the stream is not looked at again."""
         try:
             box = facecam.detect(src, ask=brain.look_for_facecam)
         except Exception:  # noqa: BLE001 - a missing facecam is not a failure
-            return None
-        if not box or box.get("conf") != "high":
-            return None
-        self.job["facecam"] = [box["x"], box["y"], box["w"], box["h"]]
-        return self.job["facecam"]
+            box = None
+        box = [box["x"], box["y"], box["w"], box["h"]] if box and box.get("conf") == "high" else None
+        self.job["facecam"], self.job["facecam_checked"] = box, True
+        jobs.save(self.job)
+        return box
 
     # ---------------------------------------------------------------- the game this stream is
     def _game(self):
@@ -1038,7 +1039,7 @@ class Session:
         if not self._cut(clip):
             return
         # Only the gameplay layout uses a webcam, and only once the clip's own file is written: the
-        # webcam is looked for in it, once per stream.
+        # webcam is looked for in it, once per stream, and a stream with none is not looked at again.
         if clip.get("layout") == "gameplay":
             if not self.facecam_checked:
                 self.facecam_box = self._find_facecam(clip["src"])
