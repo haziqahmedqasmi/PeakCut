@@ -262,6 +262,18 @@ for words_, score, want, name in ((sparse, 45, 0, "a weak forced pick (45) is no
     sf._ai_check(window=(0.0, 60.0))
     check(name, len(made), want)
 
+# ---- the live verdict line: a check skipped because the AI on this machine was busy is not an error
+answered = live.brain.judge_transcript
+for err, want, name in ((ai.Busy("The AI on this machine was busy with other streams, so this check was skipped."),
+                         lambda v: v == "Skipped: AI busy", "a check skipped because the AI was busy reads \"Skipped: AI busy\""),
+                        (RuntimeError("HTTP 503 down"), lambda v: v.startswith("AI error: "), "...and a real failure still reads \"AI error\"")):
+    def failing(*a, _e=err, **k):
+        raise _e
+    live.brain.judge_transcript = failing
+    sf._ai_check(window=(0.0, 60.0))
+    check(name, sf.verdicts[-1]["result"], want)
+live.brain.judge_transcript = answered
+
 # ---- the last pass: the captions proofread as one passage, every word kept on its own moment
 said = [{"w": t, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, t in enumerate("he pulled all those bobs over here".split())]
 reply = {}
