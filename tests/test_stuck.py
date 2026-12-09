@@ -21,7 +21,7 @@ def events(ass):
     return out
 
 # ---- letters the caption fonts do not have
-check("Russian-style letters are spelled in Roman letters", roman.to_roman("Привет, Москва"), "Privet, Moskva")
+check("Russian-style letters stay as they are: they are drawn with a Cyrillic font", (roman.to_roman("Привет, Москва"), roman.drawable("Привет, Москва")), ("Привет, Москва", True))
 check("Greek too", roman.to_roman("Ελλάδα"), "Ellada")
 check("Korean too", roman.to_roman("안녕하세요"), "annyeonghaseyo")
 check("accented Latin letters are left alone and can be drawn", (roman.to_roman("niño été"), roman.drawable("niño été")), ("niño été", True))

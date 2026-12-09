@@ -152,6 +152,15 @@ offers to download it. Set a creator's language on their Setup page so their liv
 It understands Modern Standard Arabic and everyday dialects, and the AI turns English words said in between
 back into English. Captions on the clips are in English.
 
+### Videos and streams in Russian
+
+Choose **Russian** in the same places (Options, a creator's Setup, or **Settings → Speech models**). Russian is
+heard with GigaAM v3 by Sber (about 170 MB), which also puts in punctuation and capital letters. Captions, headings,
+titles and hashtags stay in Russian, in Cyrillic letters. A caption font without Cyrillic letters is swapped for the
+closest one that has them (Montserrat, Oswald or Russo One), for Russian text only. On a live stream, saying
+"клипни", "клипайте", "заклипайте" and the like works like "clip it". "Клип" on its own does not, since it can mean
+a music video.
+
 ## Settings
 
 Everything is set through environment variables, normally in a `.env` file next to this README.
@@ -191,7 +200,9 @@ python -m studio.admin grant you@example.com
 
 Video work is done with `ffmpeg` and `yt-dlp`. Speech is transcribed with `sherpa-onnx` and NVIDIA's Parakeet
 model (English) and FastConformer Arabic model, both released by NVIDIA under the Creative Commons Attribution 4.0
-licence (CC-BY-4.0). The Arabic model was converted for sherpa-onnx with `tools/export_arabic_model.py`.
+licence (CC-BY-4.0), and Sber's GigaAM v3 (Russian, MIT licence) as exported by the sherpa-onnx project. The Arabic
+model was converted for sherpa-onnx with `tools/export_arabic_model.py`. Montserrat, Oswald and Russo One are under
+the SIL Open Font License (`studio/fonts/OFL-*.txt`).
 Data is kept per user: accounts in the database (SQLite on your own computer, PostgreSQL on a server), videos and
 clips in each user's own folder. [AGENTS.md](AGENTS.md) is a short map of the code for contributors and AI coding
 assistants.

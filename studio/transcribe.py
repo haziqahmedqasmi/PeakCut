@@ -85,11 +85,18 @@ def model_ready(lang: str = fetch_model.DEFAULT) -> bool:
 def _model_files(d) -> dict:
     """The model's three parts. A graphics card wants the full-precision files; processors the compact ones."""
     kinds = ("fp16", "", "int8") if PROVIDER != "cpu" else ("int8", "", "fp16")
-    for k in kinds:
-        names = {p: d / (f"{p}.{k}.onnx" if k else f"{p}.onnx") for p in ("encoder", "decoder", "joiner")}
-        if all(f.is_file() for f in names.values()):
-            return {p: str(f) for p, f in names.items()}
-    raise FileNotFoundError(f"No speech model files in {d}")
+    # Each part on its own: some models ship only one part compact (GigaAM: encoder.int8.onnx with plain decoder
+    # and joiner), so the best file there is is taken for each part.
+    out = {}
+    for p in ("encoder", "decoder", "joiner"):
+        for k in kinds:
+            f = d / (f"{p}.{k}.onnx" if k else f"{p}.onnx")
+            if f.is_file():
+                out[p] = str(f)
+                break
+        else:
+            raise FileNotFoundError(f"No speech model files in {d}")
+    return out
 
 
 _lib = {"mod": None}
@@ -254,13 +261,23 @@ def _words(tokens, timestamps, a: int, b: int) -> list:
     out = []
     tokens = [ARABIC_MARKS.sub("", t) for t in tokens]       # Arabic captions read as people type them: no vowel marks
     off, seg_end = a / 16000.0, b / 16000.0
-    cur, gap = None, False
+    cur, gap, grouped = None, False, False
     for tok, t in zip(tokens, timestamps):
         new_word = tok.startswith((" ", "▁")) or gap
         piece = tok.replace("▁", " ").strip()
         if not piece:
             gap = True      # a space on its own: whatever comes next starts a new word ("in" "120", not "in120")
             continue
+        if piece.strip("—–") == "":
+            gap = True      # a dash between sentences or before a line of dialogue (GigaAM): not a caption word
+            continue
+        if piece == "₽":    # GigaAM writes "5 ₽": spelled out, as some caption fonts have no ₽
+            piece, new_word = "руб.", True
+        elif cur and new_word and re.fullmatch(r"\d{3}", piece) and (
+                re.fullmatch(r"\d{1,3}", cur["w"]) or (grouped and cur["w"].isdigit())):
+            new_word, grouped = False, True   # "1 000 000" written with spaces between the thousands: one number
+        elif new_word:
+            grouped = False
         gap = False
         is_punct = all(not c.isalnum() for c in piece)
         if cur is None or (new_word and not is_punct):
