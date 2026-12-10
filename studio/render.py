@@ -25,7 +25,25 @@ HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF
 # Urdu and Hindi in their own script: drawn with these whatever the style's font (its letters are Latin only), a
 # whole line at a time so the caption engine joins the letters and runs Urdu right to left
 SCRIPT_FONTS = {"ur": ("Noto Nastaliq Urdu", "NotoNastaliqUrdu-Bold.ttf", 1.3), "hi": ("Noto Sans Devanagari", "NotoSansDevanagari-Bold.ttf", 1.05)}
-FONT_FILES = {**templates.FONTS, **{n: f for n, f, _ in SCRIPT_FONTS.values()}}
+# Russian and other Russian-style (Cyrillic) letters: most style fonts lack them, so captions or a heading that
+# have them are drawn with the closest font that has them: narrow for the narrow styles, rounded and playful ones
+# with Russo One, heavy for the others. Everything else about the style stays (colours, size, animation, capitals).
+CYRILLIC_FONTS = {"Montserrat ExtraBold": "Montserrat-ExtraBold.ttf", "Montserrat Black": "Montserrat-Black.ttf",
+                  "Oswald Bold": "Oswald-Bold.ttf"}
+HAS_CYRILLIC = {*CYRILLIC_FONTS, "Russo One"}                 # style fonts that draw Cyrillic themselves
+CYRILLIC_FOR = {"Poppins ExtraBold": "Montserrat ExtraBold", "Righteous": "Montserrat ExtraBold",
+                "Anton": "Oswald Bold", "Bebas Neue": "Oswald Bold", "Bangers": "Russo One", "Luckiest Guy": "Russo One",
+                "Lilita One": "Russo One", "Titan One": "Russo One"}   # any other style font: Montserrat Black
+FONT_FILES = {**templates.FONTS, **{n: f for n, f, _ in SCRIPT_FONTS.values()}, **CYRILLIC_FONTS}
+
+
+def cyrillic_font(name: str, text: str) -> str:
+    """The font to draw this text in: the style's own, or its Cyrillic stand-in when the text has Cyrillic letters."""
+    if not roman.has_cyrillic(text) or name in HAS_CYRILLIC:
+        return name
+    return CYRILLIC_FOR.get(name, "Montserrat Black")
+
+
 CAP_MAX_W = 960   # captions never run wider than this, whatever is said
 
 
@@ -182,7 +200,7 @@ def _clean(text):
 
 
 def _key(word):
-    return re.sub(r"[^a-z0-9']", "", word.lower())
+    return re.sub(r"[^\w']|_", "", word.lower().replace("ё", "е"))   # any alphabet: Russian highlight words light up too
 
 
 def _groups(words, per):
@@ -360,6 +378,11 @@ def build_ass(words, start, end, hook, style_name, highlight, hook_y, cap_y, not
         # the heading keeps its own font and design: the script's font only when the heading itself is written in it
         if _in_script(hook, script):
             hook_look = dict(hook_look or templates.clean_look({})["hook"], font=name, upper=False)
+    elif roman.has_cyrillic(" ".join(w.get("w", "") for w in words)):
+        st.update(font=cyrillic_font(st["font"], "Ж"))
+    if roman.has_cyrillic(hook) and not _in_script(hook, script):
+        hl = hook_look or templates.clean_look({})["hook"]
+        hook_look = dict(hl, font=cyrillic_font(hl["font"], hook))
     words = [dict(w, s=w["s"] - CAPTION_LEAD, e=w["e"] - CAPTION_LEAD) for w in words]
     strong = {_key(h) for h in highlight if _key(h)}
     head = f"""[Script Info]
@@ -382,11 +405,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     ev = _hook_events(_clean(hook), dur, hook_y, info, hook_look) if show_hook else []
     note = _clean(note)[:60]
     if note:                            # the campaign's fixed line (a tag, a link), small, just under the heading
-        nf, ns = _Font.get(HOOK["font"]), 46
+        nfont = cyrillic_font(HOOK["font"], note)
+        nf, ns = _Font.get(nfont), 46
         if nf.width(note, ns) > 940:
             ns = max(26, int(ns * 940 / nf.width(note, ns)))
         ny = ((info or {}).get("bottom") or hook_y) + 50
-        ev.append(f"Dialogue: 4,{_ts(0)},{_ts(dur)},Note,,0,0,0,,{{\\an5\\pos({W // 2},{ny:.0f})\\fs{ns}}}{note}")
+        fn = f"\\fn{nfont}" if nfont != HOOK["font"] else ""
+        ev.append(f"Dialogue: 4,{_ts(0)},{_ts(dur)},Note,,0,0,0,,{{\\an5\\pos({W // 2},{ny:.0f})\\fs{ns}{fn}}}{note}")
     f = _Font.get(st["font"])
     inside = [dict(w, w=_clean(w["w"])) for w in words if w["s"] >= start - 0.05 and w["s"] < end]
     inside = sorted((w for w in inside if w["w"]), key=lambda w: w["s"])

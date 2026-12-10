@@ -21,8 +21,8 @@ are there, and only then offer to delete the old folder. Never delete anything w
 
 - Run: `python -m studio.server` (settings from `.env`; see `.env.example`). Needs Python 3.10+ and `ffmpeg`.
 - The English speech model (about 480 MB) downloads by itself on first start; `python -m studio.fetch_model` gets it
-  ahead of time. Other spoken languages (Arabic, about 107 MB) download only when asked for, in Settings → Speech
-  models or with `python -m studio.fetch_model ar`.
+  ahead of time. Other spoken languages (Arabic, about 107 MB; Russian, about 170 MB) download only when asked for,
+  in Settings → Speech models or with `python -m studio.fetch_model ar` (or `ru`).
 - Tests: `python tests/run.py`. It starts a throwaway copy on a spare port with an empty data folder. Run it
   before and after any change to `studio/`. No keys needed.
 - To try a risky change by hand without touching real data:
@@ -61,7 +61,9 @@ are there, and only then offer to delete the old folder. Never delete anything w
   is all; otherwise add one function that returns `(parsed JSON, tokens in, tokens out)`.
 - **Adding a spoken language**: add a row to `MODELS` in `studio/fetch_model.py`. Any NVIDIA NeMo transducer model
   exported for sherpa-onnx works; its word pieces must mark word starts with `▁`. The language a video is in comes
-  from `options["lang"]` (or a creator's `lang`) and is passed to `transcribe.transcribe(..., lang=...)`.
+  from `options["lang"]` (or a creator's `lang`) and is passed to `transcribe.transcribe(..., lang=...)`. Its
+  captions are kept as said only if it is in `brain.KEEP_LANGS`; otherwise they are made English. Cyrillic text is
+  drawn with a Cyrillic stand-in for any style font that lacks those letters (`render.CYRILLIC_FOR`).
 - **Clips are rendered in a short temporary folder** and moved into place (`render.render_clip`): ffmpeg's caption
   step cannot open paths longer than 260 characters on Windows.
 - **Secrets** are read from the environment or from files named by `*_FILE` settings. Never write a key, a real

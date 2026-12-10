@@ -676,14 +676,15 @@ def _listen(job, clip, src: Path, off: float, words: list):
     caps = caps and clip.get("captions", True)      # captions turned off for this clip: no words asked for
     # The words' timing comes from the local model run on this very sound, so it matches the video exactly: the
     # recording's transcript can sit seconds away from the video when its clocks have slipped.
+    heard_in = _speech(job)
     try:
-        local = transcribe.transcribe(pcm, lang=_speech(job))
+        local = transcribe.transcribe(pcm, lang=heard_in)
     except Exception:  # noqa: BLE001 - the transcript the clip was found with
-        local = [dict(w, s=w["s"] - a, e=w["e"] - a) for w in words if a <= w["s"] <= b]
+        local, heard_in = [dict(w, s=w["s"] - a, e=w["e"] - a) for w in words if a <= w["s"] <= b], ""
     got = brain.listen(sound, pcm, b - a, clip["start"] - a, clip["end"] - a, int(o.get("min_len", 15)), int(o.get("max_len", 60)),
                        local, near=bool(clip.get("asked")), title=job.get("title") or "", why=clip.get("reason") or "",
                        hook=clip.get("hook") or "", retime=(lambda lang: brain.word_times(sound, lang)) if caps else None,
-                       spoken=job.get("lang") or "", heading=head)
+                       spoken=job.get("lang") or "", heading=head, local_lang=heard_in)
     if caps:
         try:                             # the last pass: misheard words fixed from what is being talked about
             talk = " ".join(w["w"] for w in words if clip["start"] - 150 <= w["s"] < clip["start"])

@@ -29,26 +29,30 @@ hai kya yaar nahi nahin bhai toh aur mein tha kar karo kiya ho hain bhi koi abhi
 woh wo ye yeh hum tum aap kuch sab bohot bahut matlab accha acha theek lekin par kyun kaise
 actual actually literally basically honestly probably definitely obviously seriously totally bro dude man chat stream video
 fuck fucking fucked shit damn bitch bitches ass dick pussy sex nigga nigger niggas porn rape
+когда тогда потом потому почему сейчас здесь тоже только очень просто вообще короче ладно давай давайте смотри слушай
+типа значит кстати этот этого этому этом эта эту эти этих будет было были была есть нету можно нужно надо какой какая
+какие такой такая такие тебя меня себя него неё ребята стрим чат блин бля блять блядь сука нахуй пиздец хуйня хуй
 """.split())
 
 CATEGORY_TAGS = {"funny": "funny", "fail": "fails", "clutch": "clutch", "rage": "rage", "shock": "shocking",
                  "take": "hottake", "story": "storytime"}
 FILLER = ("shorts", "clips", "viral")
 CHANNEL_NOISE = {"live", "official", "tv", "gaming", "clips", "channel", "highlights", "youtube", "twitch", "kick", "tiktok", "stream"}
-_WORD = re.compile(r"[A-Za-z][A-Za-z0-9']{2,19}")
-_NUMBERED = re.compile(r"\b([A-Za-z]{2,12})\s+(\d{1,2})\b")
+_WORD = re.compile(r"[A-Za-z\u0400-\u04FF][A-Za-z\u0400-\u04FF0-9']{2,19}")   # Latin or Cyrillic letters
+_NUMBERED = re.compile(r"\b([A-Za-z\u0400-\u04FF]{2,12})\s+(\d{1,2})\b")
 _TAG_IN_TEXT = re.compile(r"(?:^|\s)#\w+")
 
 
 def _tag(s) -> str:
-    """One tag: letters and digits only, lower case, not too short or long, never just a number or a stop word."""
-    t = re.sub(r"[^A-Za-z0-9]", "", str(s or "")).lower()[:30]
+    """One tag: letters and digits only (Latin or Cyrillic), lower case, not too short or long, never just a number
+    or a stop word."""
+    t = re.sub(r"[^A-Za-z0-9\u0400-\u04FF]", "", str(s or "")).lower()[:30]
     return "" if len(t) < 3 or t.isdigit() or t in STOP else t
 
 
 def channel_tag(uploader) -> str:
     """The channel as one tag: "Kai Cenat Live" becomes kaicenat."""
-    words = [w for w in re.findall(r"[A-Za-z0-9]+", str(uploader or "")) if w.lower() not in CHANNEL_NOISE]
+    words = [w for w in re.findall(r"[A-Za-z0-9\u0400-\u04FF]+", str(uploader or "")) if w.lower() not in CHANNEL_NOISE]
     t = _tag("".join(words))
     return t if 3 <= len(t) <= 25 else ""
 
