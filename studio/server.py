@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from . import admin as admins
 from . import campaigns, discover, rising
 from . import account, load, shortcut, updates
-from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
+from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, music, posting,
                profiles, render, safe, templates, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -135,11 +135,12 @@ class Gate:
             piece = method == "PUT" and path.startswith("/api/upload/")
             cap = ((min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) if piece else config.MAX_UPLOAD_MB) + 8) * 1024 * 1024 \
                 if path == "/api/upload" or piece else 256 * 1024
-            if method == "POST" and path.endswith("/logo") and path.startswith(("/api/my-campaigns/", "/api/creators/")):
-                cap = 26 * 1024 * 1024          # a campaign's logo: a picture, a GIF or a short video (MAX_LOGO_MB)
+            if method == "POST" and ((path.endswith("/logo") and path.startswith(("/api/my-campaigns/", "/api/creators/"))) or path == "/api/music/upload"):
+                cap = 26 * 1024 * 1024          # a campaign's logo or a background audio track (max 25 MB)
             try:
                 if int(req.headers.get("content-length") or 0) > cap:
                     return await deny(413, f"That file is too big. The limit is {config.MAX_UPLOAD_MB} MB." if path == "/api/upload"
+                                      else "That audio file is too big. The limit is 25 MB." if path == "/api/music/upload"
                                       else "That logo is too big. The limit is 25 MB." if path.endswith("/logo") else "That request is too large.")
             except ValueError:
                 return await deny(400, "Bad request.")
@@ -263,7 +264,7 @@ class Compress:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "") if scope["type"] == "http" else ""
-        media = path.startswith(("/media/", "/api/upload")) or path.endswith((".mp4", ".jpg", ".png", ".webp", ".ico"))
+        media = path.startswith(("/media/", "/api/upload", "/api/music/")) or path.endswith((".mp4", ".jpg", ".png", ".webp", ".ico", ".mp3"))
         await (self.plain if scope["type"] != "http" or media else self.gzip)(scope, receive, send)
 
 
@@ -1850,6 +1851,73 @@ def caption_font(name: str):
         raise HTTPException(404, "No such font")
     return FileResponse(Path(render.__file__).resolve().parent / "fonts" / name, media_type="font/ttf",
                         headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/api/music")
+def music_list():
+    return music.list_tracks(ctx.uid())
+
+
+@app.get("/api/music/search")
+def music_search(q: str = ""):
+    _throttle("musicfind:" + ctx.uid(), 20, 600, "That's a lot of searches. Wait a moment.")
+    try:
+        return {"results": music.search_online(q)}
+    except media.YouTubeBlocked as e:
+        raise HTTPException(503, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/music/upload")
+async def music_upload(file: UploadFile = File(...), title: str = Form(""), category: str = Form("custom")):
+    _throttle("musicup:" + ctx.uid(), 20, 600)
+    limit = music.MAX_MUSIC_MB * 1024 * 1024
+    chunks, size = [], 0
+    while chunk := await file.read(1 << 20):
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(413, f"That audio file is too big. The limit is {music.MAX_MUSIC_MB} MB.")
+        chunks.append(chunk)
+    try:
+        item = await run_in_threadpool(music.save_upload, ctx.uid(), file.filename or "track.mp3", b"".join(chunks), title, category)
+        return {"track": item}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/music/import")
+def music_import(body: dict = Body(...)):
+    _throttle("musicimp:" + ctx.uid(), 15, 600)
+    try:
+        item = music.import_url(ctx.uid(), body.get("url") or "", body.get("title") or "", body.get("category") or "hindi")
+        return {"track": item}
+    except media.YouTubeBlocked as e:
+        raise HTTPException(503, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/music/{tid}/file")
+def music_file(tid: str):
+    try:
+        f = music.track_file(ctx.uid(), tid)
+    except FileNotFoundError:
+        raise HTTPException(404, "No such music track")
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/api/music/{tid}")
+def music_delete(tid: str):
+    if not music.delete_track(ctx.uid(), tid):
+        raise HTTPException(404, "Track not found or cannot be deleted.")
+    return {"ok": True}
 
 
 @app.get("/api/my-campaigns")

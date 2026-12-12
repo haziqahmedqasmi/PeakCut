@@ -121,6 +121,7 @@ USERS_DIR = DATA_DIR / "users"          # users/<user id>/{creators,jobs,account
 MODELS_DIR = Path(env("PEAKCUT_MODELS") or DATA_DIR / "models")
 TMP_DIR = DATA_DIR / "tmp"
 FONTS_DIR = DATA_DIR / "fonts"          # caption fonts, copied from studio/fonts so every server renders the same
+MUSIC_DIR = DATA_DIR / "music"          # built-in royalty-free tracks cached once on demand
 # YouTube already has a word-by-word transcript of most videos. With this on, that is what the AI reads to find the
 # clips (seconds instead of transcribing hours), and our own model is run only on the clips themselves.
 YT_TRANSCRIPT = env("PEAKCUT_YT_TRANSCRIPT", "1") != "0"
@@ -158,7 +159,7 @@ LIVE_AI_TIMEOUT = float(env("PEAKCUT_LIVE_AI_TIMEOUT", "45"))
 LOCAL_AI_SLOTS = max(1, int(env("PEAKCUT_LOCAL_AI_SLOTS") or env("OLLAMA_NUM_PARALLEL") or "4"))
 LOCAL_AI_ANSWER_SECS = float(env("PEAKCUT_LOCAL_AI_ANSWER_SECS", "35"))
 
-for d in (USERS_DIR, MODELS_DIR, TMP_DIR, FONTS_DIR):
+for d in (USERS_DIR, MODELS_DIR, TMP_DIR, FONTS_DIR, MUSIC_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 

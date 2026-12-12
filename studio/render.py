@@ -742,6 +742,18 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _has_audio(src: Path) -> bool:
+    try:
+        p = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type",
+             "-of", "csv=p=0", str(src)],
+            capture_output=True, text=True, creationflags=NO_WINDOW, timeout=15,
+        )
+        return "audio" in (p.stdout or "")
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
                info, extras, meta, picture="") -> dict:
     global _qsv_ok
@@ -775,9 +787,37 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             fc += (f";[{n}:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1[e{i}];"
                    f"[{last}][e{i}]overlay={e['x']}:{e['y']}:shortest=1[ve{i}]")
             last, n = f"ve{i}", n + 1
+    audio_map = ["-map", "0:a:0", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
+    mus = extras.get("music") if isinstance(extras, dict) else None
+    mpath = Path(str(mus.get("path") or "")) if isinstance(mus, dict) else None
+    if mpath and mpath.is_file() and float(mus.get("volume") or 0) > 0:
+        bgm = work / f"{name}.bgm{mpath.suffix or '.mp3'}"
+        shutil.copyfile(mpath, bgm)
+        offset = max(0.0, float(mus.get("offset") or 0))
+        more += ["-stream_loop", "-1"] + (["-ss", f"{offset:.2f}"] if offset > 0 else []) + ["-i", bgm.name]
+        dur = max(0.5, float(end) - float(start))
+        gain = max(0.01, min(1.0, float(mus.get("volume", 15)) / 100.0))
+        fade_d = min(0.8, dur * 0.25)
+        fade_st = max(0.0, dur - fade_d)
+        if _has_audio(src):
+            if mus.get("duck", True):
+                fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11,asplit=2[voice][sc];"
+                       f"[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
+                       f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus0];"
+                       f"[mus0][sc]sidechaincompress=threshold=0.03:ratio=4:attack=25:release=350:makeup=1[mus];"
+                       f"[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]")
+            else:
+                fc += (f";[0:a:0]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[voice];"
+                       f"[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
+                       f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[mus];"
+                       f"[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]")
+        else:
+            fc += (f";[{n}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,"
+                   f"loudnorm=I=-14:TP=-1.5:LRA=11,volume={gain:.3f},afade=t=out:st={fade_st:.2f}:d={fade_d:.2f}[aout]")
+        audio_map = ["-map", "[aout]"]
+        n += 1
     base = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src), *more,
-            "-filter_complex", fc, "-map", f"[{last}]", "-map", "0:a:0",
-            "-af", AUDIO,
+            "-filter_complex", fc, "-map", f"[{last}]", *audio_map,
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
     for k, v in (meta or {}).items():
         if v:
