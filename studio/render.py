@@ -787,7 +787,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             fc += (f";[{n}:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1[e{i}];"
                    f"[{last}][e{i}]overlay={e['x']}:{e['y']}:shortest=1[ve{i}]")
             last, n = f"ve{i}", n + 1
-    voice_fx = "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2dB,loudnorm=I=-13:TP=-1.0:LRA=7"
+    voice_fx = "asetpts=PTS-STARTPTS,highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2dB,loudnorm=I=-13:TP=-1.0:LRA=7"
     audio_map = ["-map", "0:a:0", "-af", voice_fx]
     mus = extras.get("music") if isinstance(extras, dict) else None
     mpath = Path(str(mus.get("path") or "")) if isinstance(mus, dict) else None
