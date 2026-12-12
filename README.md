@@ -128,6 +128,7 @@ PEAKCUT_AI_KEY=your-key-here
 | `xai` | Grok (xAI) | https://console.x.ai |
 | `groq` | Groq | https://console.groq.com/keys |
 | `openrouter` | OpenRouter (many models, one key) | https://openrouter.ai/keys |
+| `atlascloud` | Atlas Cloud (many models, one key) | https://www.atlascloud.ai/console/api-keys |
 | `anthropic` | Claude | https://console.anthropic.com |
 | `deepseek` | DeepSeek | https://platform.deepseek.com/api_keys |
 | `mistral` | Mistral | https://console.mistral.ai/api-keys |
