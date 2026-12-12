@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, music, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -111,7 +111,7 @@ on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first f
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
             "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
             "lang": "en",        # lang: the language spoken
-            "template": "", "cap_lang": ""}   # cap_lang: the captions' language ("" is the language spoken)
+            "template": "", "cap_lang": "", "music": None}   # cap_lang: the captions' language ("" is the language spoken)
 
 
 LIMITS = {"max_clips": (1, 20), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 2160)}
@@ -128,6 +128,15 @@ def clean_options(options) -> dict:
             continue
         if k in ("hook_text", "description_text"):     # kept even when empty: it clears the creator's own text for this video
             out[k] = creators.clean_hook(v) if k == "hook_text" else creators.clean_description(v)
+            continue
+        if k == "music":
+            try:
+                uid = ctx.uid()
+            except Exception:  # noqa: BLE001
+                uid = None
+            m = music.clean_music(v, uid=uid) if v else None
+            if m:
+                out["music"] = m
             continue
         if k not in DEFAULTS or v in ("", None):
             continue
@@ -569,6 +578,12 @@ def request_render(jid, cid, changes: dict):
         new["template"] = ""
     if "hashtags" in changes:
         new["hashtags"] = _tags(changes["hashtags"])
+    if "music" in changes:
+        m = music.clean_music(changes["music"], uid=job.get("user"))
+        if m:
+            new["music"] = m
+        else:
+            new.pop("music", None)
     if new.get("style") not in render.STYLES:
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.LAYOUTS:
@@ -576,6 +591,8 @@ def request_render(jid, cid, changes: dict):
     new.pop("draft", None)
     clip.update(new, status="queued")
     clip.pop("draft", None)
+    if "music" in changes and "music" not in new:
+        clip.pop("music", None)
     save(job)
     _q.put(("clip", jid, cid))
 
@@ -864,6 +881,9 @@ def render_one(job, clip, words):
             box = clip["look"].get("cam_src") or _cam_box(job, who, src)          # drawn on the style, else found
             if box:
                 extras = {**(extras or {}), "cam": box}
+        if isinstance(clip.get("music"), dict) and clip["music"].get("id") and (clip["music"].get("volume") or 0) > 0:
+            mpath = music.track_file(job["user"], clip["music"]["id"])
+            extras = {**(extras or {}), "music": {**clip["music"], "path": str(mpath)}}
         need, got_h = int((job.get("options") or {}).get("quality") or 1080), int(job.get("height") or 0)
         clip["soft"] = bool(got_h and need > 1080 and got_h < need / 2)     # e.g. a 720p video with a zoomed-in cam
         out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"], extras=extras)
@@ -1483,6 +1503,8 @@ def _run_job(job):
                      captions=o.get("captions", True), status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", ""))
+            if o.get("music"):
+                c["music"] = dict(o["music"])
             if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
                 c["hook"] = o["hook_text"]
             if o.get("description_text"):  # ...and their own description, exactly as written

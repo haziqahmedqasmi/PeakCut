@@ -1753,6 +1753,34 @@ a.cw-r:hover{background:#EDE3DB}a.cw-r:hover>svg{color:var(--text)}
 .ce3-g button.td{font-weight:800;color:var(--brand-deep)}.ce3-g button.on{background:var(--brand);color:var(--brand-ink);font-weight:700}
 .ce3 .ce-go{flex:none;height:44px;min-height:44px;font-size:14px;margin-top:4px}
 .ce3 .ce2-when{flex:none}
+.ce3-mus{border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:var(--muted);display:flex;flex-direction:column;gap:8px}
+.ce3-mtop{display:flex;align-items:center;gap:8px;justify-content:space-between}.ce3-mname{font-size:13px;font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.ce3-mvol{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}.ce3-mvol input[type=range]{flex:1;accent-color:var(--brand);min-height:0;padding:0;border:0;background:none}
+.ce3-mvol b{min-width:68px;text-align:right;font-size:12px;color:var(--brand-ink)}
+.ce3-mopt{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.ce3-mopt label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;font-weight:500;color:var(--dim)}
+.ce3-mopt input[type=number]{width:64px;min-height:28px;padding:3px 7px;font-size:12px}
+#musicdlg{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:86vh;background:var(--bg);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+#musicdlg::backdrop{background:rgba(20,14,10,.55);backdrop-filter:blur(2px)}
+.mus-dlg{display:flex;flex-direction:column;max-height:86vh;overflow:hidden}
+.mus-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}.mus-head h3{font-size:16px;font-weight:700}
+.mus-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.mus-search{display:flex;gap:8px}.mus-search input{flex:1;border:1px solid var(--line-2);border-radius:9px;padding:8px 11px;font-size:13.5px}
+.mus-chips{display:flex;gap:6px;flex-wrap:wrap}
+.mus-chip{border:1px solid var(--line-2);background:var(--muted);color:var(--dim);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.mus-chip:hover{border-color:var(--brand);color:var(--brand-ink)}
+.mus-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.mus-tab{border:0;background:var(--muted);color:var(--dim);border-radius:8px;padding:6px 11px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mus-tab.on{background:var(--brand);color:var(--brand-ink)}
+.mus-list{display:flex;flex-direction:column;gap:6px}
+.mus-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.mus-row.on{border-color:var(--brand);background:var(--brand-soft)}
+.mus-play{width:32px;height:32px;border-radius:50%;border:0;background:var(--muted);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none;font-size:12px}
+.mus-play.on{background:var(--brand);color:var(--brand-ink)}
+.mus-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mus-meta b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mus-meta small{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mus-up{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:var(--muted);border:1px dashed var(--line-2)}
+.mus-linkrow{display:flex;gap:6px;flex-wrap:wrap}.mus-linkrow input{flex:1;min-width:160px;border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;font-size:12.5px;background:#fff}
+.mus-linkrow select{border:1px solid var(--line-2);border-radius:8px;padding:6px 8px;font-size:12.5px;background:#fff}
 
 .cmp-need{font-size:11.5px;font-weight:700;color:var(--brand-deep);background:var(--brand-soft);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .cmp-setup{margin:14px 16px 0;padding:14px;border-radius:12px;background:var(--brand-soft);display:flex;flex-direction:column;gap:10px}
@@ -2265,6 +2293,7 @@ textarea.cpg-in{height:auto;padding:8px 12px;resize:vertical}.cpg-in:focus{borde
 <dialog id="clipdlg"></dialog>
 <dialog id="formdlg"></dialog>
 <dialog id="schdlg" aria-label="Scheduled post"></dialog>
+<dialog id="musicdlg" aria-label="Choose background music"></dialog>
 <input type="file" id="file" accept="video/*" multiple hidden>
 <div id="toasts" role="status" aria-live="polite" popover="manual"></div>
 <div class="pop" id="bellpop" role="dialog" aria-label="Notifications" hidden></div>
@@ -2517,8 +2546,8 @@ function startTour() {
 
 /* ============================================================ state */
 const S = {status:{styles:{}, layouts:{}}, jobs:[], creators:[], accounts:[], overview:null, settings:null,
-           view:"overview", ctab:"clips"};
-const D = {jid:null, cid:null, sig:""};
+           view:"overview", ctab:"clips", music:null};
+const D = {jid:null, cid:null, sig:"", mus:null};
 const creatorId = () => S.view.startsWith("c:") ? S.view.slice(2) : null;
 const creator = () => S.creators.find(c => c.id === creatorId());
 const jobOf = id => S.jobs.find(j => j.id === id);
@@ -3638,7 +3667,14 @@ function drawAdd(variant) {
         <label>From<input id="o_from" type="number" min="0" placeholder="start" aria-label="From minute">min</label>${ic("arrowr")}
         <label>To<input id="o_to" type="number" min="0" placeholder="end" aria-label="Up to minute">min</label></div></div>
       <div class="ob"><div class="ot">Caption language</div><label class="lang-sel">${ic("chat")}<select id="o_caplang" aria-label="Caption language">${langItems().map(x => `<option value="${esc(x.v)}">${esc(x.label)}</option>`).join("")}</select>${ic("caret")}</label></div>
+      <div class="ob wide"><div class="ot">Background music <span style="font-weight:400">(optional, mixed low under speech)</span></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <select id="o_music" aria-label="Background music" style="flex:1;min-width:180px;border:1px solid var(--line-2);border-radius:9px;padding:7px 10px;background:#fff"><option value="">No background music</option>${(S.music?.tracks || []).map(t => `<option value="${esc(t.id)}" data-off="${t.default_offset || 0}">${esc(t.title)}</option>`).join("")}</select>
+          <select id="o_mvol" aria-label="Music volume" style="border:1px solid var(--line-2);border-radius:9px;padding:7px 10px;background:#fff"><option value="15">15% (Subtle)</option><option value="20" selected>20% (Low)</option><option value="30">30% (Medium)</option><option value="45">45% (Bold)</option></select>
+        </div>
+      </div>
     </div></div>`}</form>`;
+  if (!S.music) api("/api/music").then(m => { S.music = m; const sel = $("#o_music"); if (sel && !sel.value) sel.innerHTML = `<option value="">No background music</option>` + (m.tracks || []).map(t => `<option value="${esc(t.id)}" data-off="${t.default_offset || 0}">${esc(t.title)}</option>`).join(""); }).catch(() => {});
   drawAtt(); hqNote();
 }
 const LAYOUT_SHORT = {blur:"Blurred fill", zoom:"Zoomed in", crop:"Fill screen", left:"Keep left", right:"Keep right", fit:"Black bars", split:"Split screen", gameplay:"Gameplay + facecam", podcast:"Podcast split"};
@@ -3741,6 +3777,7 @@ function jobOptions() {
   if ($("#o_caplang")?.value) o.cap_lang = $("#o_caplang").value;   // the captions' language
   if (n("#o_from") !== null) o.range_start = n("#o_from") * 60;
   if (n("#o_to") !== null) o.range_end = n("#o_to") * 60;
+  if ($("#o_music")?.value) o.music = {id: $("#o_music").value, volume: Number($("#o_mvol")?.value || 20), duck: true, offset: Number($("#o_music").selectedOptions?.[0]?.dataset?.off || 0)};
   return o;
 }
 /* ---------- attachments: nothing starts until Make clips is pressed.
@@ -5077,6 +5114,23 @@ document.addEventListener("input", e => {
   if (e.target.dataset?.live === "hook") return cdEdit("hook", e.target.textContent.slice(0, 60));
   if (e.target.matches?.("#clipdlg [data-hk]")) return cdEdit("hook", e.target.value);
   if (e.target.dataset?.tx) return cdSave("text");
+  if (e.target.id === "cd_mvol") {
+    const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+    if (D.mus) D.mus.volume = v;
+    const lbl = $("#cd_mvol_lbl"); if (lbl) lbl.textContent = musVolLabel(v);
+    if (MUS.audio && (MUS.mode === "clip" || MUS.mode === "cd")) MUS.audio.volume = musGain(v);
+    return;
+  }
+  if (e.target.id === "cd_moff") {
+    const s = Math.max(0, Number(e.target.value) || 0);
+    if (D.mus) D.mus.offset = s;
+    const lbl = $("#cd_moff_lbl"), t = (S.music?.tracks || []).find(x => x.id === D.mus?.id);
+    if (lbl) lbl.textContent = t?.duration ? `${fmt(s)} / ${fmt(t.duration)}` : fmt(s);
+    if (MUS.audio && MUS.mode === "cd") musSeek(MUS.audio, s);
+    else if (MUS.audio && MUS.mode === "clip") { const v = $("#stage video"); if (v) musSeek(MUS.audio, s + (v.currentTime || 0)); }
+    return;
+  }
+  if (e.target.id === "mus_q") { MUS.q = e.target.value; return drawMusicList(); }
   if (e.target.id !== "schq" || !S.schAdd) return;
   S.schAdd.f.q = e.target.value; schPick();
 });
@@ -5901,6 +5955,9 @@ document.addEventListener("change", async e => {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), b = $("#clipdlg [data-act=cdremake]");
       if (b) b.hidden = !c || t.value === (tplOf(c.template) ? c.template : "") || !t.value;
     }
+    if (t.id === "cd_moff" && D.mus) D.mus.offset = Math.max(0, Number(t.value) || 0);
+    if (t.id === "cd_mduck" && D.mus) D.mus.duck = !!t.checked;
+    if (t.id === "mus_file" && t.files?.[0]) { const f = t.files[0]; t.value = ""; await musUpload(f); }
   } catch (er) { toast(er.message, "bad"); }
 });
 
@@ -6071,6 +6128,7 @@ function drawClipDlg(full) {
     const soon = new Date(Math.ceil(Date.now() / 300000) * 300000 + 600000);
     S.schAdd = {t: day0.getTime(), h: soon.getHours(), m: soon.getMinutes(), j: j.id, c: c.id, f: {}};
     D.cal = schMonth();
+    if (full) D.mus = c.music ? {...c.music} : null;
     dlg.innerHTML = `<div class="ce2 ce3">
       <div class="ce2-l"><div class="ce2-box"><div id="stage" class="ce2-vid">${stage}</div></div></div>
       <div class="ce2-r">
@@ -6081,6 +6139,9 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Title <small id="cdsaved"></small><button type="button" class="btn sm ghost ce3-ai" data-act="writetext">${ic("bolt")}Write again with AI</button></label><input data-tx="title" maxlength="100" value="${esc(c.title)}" placeholder="What the post is called"></div>
         <div class="ce3-f"><label>Caption</label><textarea data-tx="description" rows="3" maxlength="2000" placeholder="Write a caption">${esc(c.description)}</textarea></div>
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
+        <div class="ce3-f" id="cd_music_wrap"><label style="font-weight:700">Background music <small style="font-size:11px;color:var(--sub);font-weight:400">Low volume so creator voice stays clear</small></label>
+          <div id="cd_music_box">${cdMusicHtml(c)}</div>
+        </div>
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
           <button class="btn sm primary" data-act="cdremake" hidden>${ic("scissors")}Make again</button></div>
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
@@ -6169,12 +6230,248 @@ function vpWire() {
   const time = () => { const d = v.duration || 0; seek.value = d ? Math.round(v.currentTime / d * 1000) : 0; seek.style.setProperty("--p", (seek.value / 10) + "%"); t.textContent = `${fmt(v.currentTime)} / ${fmt(d)}`; };
   v.addEventListener("click", toggle); big.addEventListener("click", toggle); pp.addEventListener("click", toggle);
   ["play", "pause", "volumechange"].forEach(e => v.addEventListener(e, paint));
+  v.addEventListener("play", () => musSyncVideo(v, true));
+  v.addEventListener("pause", () => musSyncVideo(v, false));
+  v.addEventListener("ended", () => musSyncVideo(v, false));
   ["timeupdate", "loadedmetadata"].forEach(e => v.addEventListener(e, time));
-  seek.addEventListener("input", () => { if (v.duration) v.currentTime = seek.value / 1000 * v.duration; time(); });
-  mu.addEventListener("click", () => { v.muted = !v.muted; });
+  seek.addEventListener("input", () => { if (v.duration) v.currentTime = seek.value / 1000 * v.duration; time(); musSyncVideo(v, !v.paused, true); });
+  mu.addEventListener("click", () => { v.muted = !v.muted; if (MUS.audio && MUS.mode === "clip") MUS.audio.muted = v.muted; });
   $(".vp-fs", box).addEventListener("click", () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.());
   paint(); time();
 }
+const MUS = {tab:"all", q:"", online:null, busy:false, audio:null, playing:null, mode:""};
+const musVolLabel = v => `${v}% · ${v <= 30 ? "Low" : v <= 60 ? "Medium" : "Loud"}`;
+const musGain = v => Math.max(0, Math.min(0.85, 0.70 * Math.pow(Math.max(0, Math.min(100, Number(v) || 0)) / 100, 0.75)));
+function musSeek(aud, sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (aud.readyState >= 1) { try { aud.currentTime = s; } catch {} return; }
+  const onMeta = () => { aud.removeEventListener("loadedmetadata", onMeta); try { aud.currentTime = s; } catch {} };
+  aud.addEventListener("loadedmetadata", onMeta);
+}
+function musClearHandlers() {
+  if (!MUS.audio) return;
+  MUS.audio.onplaying = null;
+  MUS.audio.onended = null;
+  MUS.audio.onerror = null;
+}
+function musStop() {
+  musClearHandlers();
+  if (MUS.audio) { try { MUS.audio.pause(); } catch {} }
+  MUS.playing = null; MUS.mode = "";
+  $$("#musicdlg .mus-play").forEach(b => { b.classList.remove("on"); b.textContent = "▶"; });
+  const cdb = $("[data-act=cdmusprev]"); if (cdb) { cdb.classList.remove("on"); cdb.textContent = "▶"; }
+}
+function musSyncVideo(v, play, seek) {
+  const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid);
+  if (!D.mus?.id || (c?.music?.id && c.music.id === D.mus.id)) {
+    if (MUS.mode === "clip") musStop();
+    return;
+  }
+  if (!MUS.audio) MUS.audio = new Audio();
+  musClearHandlers();
+  const src = `/api/music/${encodeURIComponent(D.mus.id)}/file`;
+  const changed = !MUS.audio.src.endsWith(src);
+  if (changed) MUS.audio.src = src;
+  MUS.audio.loop = true;
+  MUS.audio.muted = !!v.muted;
+  MUS.audio.volume = musGain(D.mus.volume ?? 20);
+  MUS.mode = "clip";
+  if (!play) { try { MUS.audio.pause(); } catch {} return; }
+  const target = (D.mus.offset || 0) + (v.currentTime || 0);
+  if (changed || seek || Math.abs((MUS.audio.currentTime || 0) - target) > 0.6) musSeek(MUS.audio, target);
+  MUS.audio.play().catch(() => {});
+}
+function cdMusicHtml(c) {
+  const m = D.mus, hasCur = !!c?.music?.id, playing = MUS.mode === "cd" && MUS.playing === m?.id;
+  const meta = (S.music?.tracks || []).find(x => x.id === m?.id);
+  const maxOff = Math.max(10, Math.floor((meta?.duration || 180) - 2));
+  const off = Math.min(maxOff, Math.max(0, Math.round(m?.offset || 0)));
+  const burnedSame = hasCur && m?.id && c.music.id === m.id;
+  return `<div class="ce3-mus">
+    <div class="ce3-mtop">
+      ${m?.id ? `<button type="button" class="mus-play${playing ? " on" : ""}" data-act="cdmusprev" title="Preview track" aria-label="Preview">${playing ? "⏸" : "▶"}</button>` : ""}
+      <span class="ce3-mname">${m?.id ? "🎵 " + esc(m.title || m.id) : "No background music"}</span>
+      <div class="row" style="gap:6px;flex:none">
+        <button type="button" class="btn sm" data-act="openmusic">${m?.id ? "Change" : "Choose audio"}</button>
+        ${m?.id ? `<button type="button" class="btn sm ghost" data-act="clearmusic">Remove</button>` : ""}
+      </div>
+    </div>
+    ${m?.id ? `<div class="ce3-mvol"><span>Volume</span><input type="range" id="cd_mvol" min="0" max="100" step="1" value="${m.volume ?? 20}"><b id="cd_mvol_lbl">${musVolLabel(m.volume ?? 20)}</b></div>
+      <div class="ce3-mvol"><span>Start at</span><input type="range" id="cd_moff" min="0" max="${maxOff}" step="1" value="${off}"><b id="cd_moff_lbl">${meta?.duration ? `${fmt(off)} / ${fmt(meta.duration)}` : fmt(off)}</b></div>
+      <div class="ce3-mopt">
+        <label><input type="checkbox" id="cd_mduck" ${m.duck !== false ? "checked" : ""}>Auto-duck while speaking</label>
+        ${burnedSame ? `<small style="color:var(--faint)">Burned into clip · click Update to apply edits</small>` : ""}
+      </div>` : ""}
+    ${m?.id || hasCur ? `<button type="button" class="btn sm" data-act="applymusic" style="width:fit-content">${ic("scissors")}${m?.id ? "Update video with music" : "Update video without music"}</button>` : ""}
+  </div>`;
+}
+function cdRefreshMusic(autoplay) {
+  const box = $("#cd_music_box"), j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid);
+  if (box && c) box.innerHTML = cdMusicHtml(c);
+  const v = $("#stage video");
+  if (!D.mus?.id) { if (MUS.mode === "clip" || MUS.mode === "cd") musStop(); return; }
+  if (autoplay && v && !c?.music?.id) {
+    if (v.ended || v.currentTime >= (v.duration || 0) - 0.2) v.currentTime = 0;
+    v.muted = false;
+    v.play().catch(() => cdPreviewSolo());
+    musSyncVideo(v, true, true);
+  } else if (autoplay) {
+    cdPreviewSolo();
+  } else if (v && !v.paused) {
+    musSyncVideo(v, true);
+  }
+}
+function cdPreviewSolo() {
+  if (!D.mus?.id) return;
+  const tid = D.mus.id;
+  if (MUS.mode === "cd" && MUS.playing === tid) { musStop(); return; }
+  musStop();
+  const v = $("#stage video"); if (v && !v.paused) v.pause();
+  if (!MUS.audio) MUS.audio = new Audio();
+  MUS.playing = tid; MUS.mode = "cd";
+  MUS.audio.src = `/api/music/${encodeURIComponent(tid)}/file`;
+  MUS.audio.loop = true;
+  MUS.audio.muted = false;
+  MUS.audio.volume = musGain(D.mus.volume ?? 20);
+  musSeek(MUS.audio, D.mus.offset || 0);
+  const b = $("[data-act=cdmusprev]"); if (b) { b.classList.add("on"); b.textContent = "⏸"; }
+  MUS.audio.onended = () => musStop();
+  MUS.audio.play().catch(() => { musStop(); toast("Could not play preview audio.", "bad"); });
+}
+function musSame(a, b) {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.id === b.id && Number(a.volume ?? 20) === Number(b.volume ?? 20) && Boolean(a.duck ?? true) === Boolean(b.duck ?? true) && Number(a.offset || 0) === Number(b.offset || 0);
+}
+async function openMusicDlg() {
+  musStop();
+  const dlg = $("#musicdlg");
+  dlg.innerHTML = `<div class="mus-dlg"><div class="mus-head"><h3>Add background music</h3><button class="btn icon ghost sm" data-act="musclose" aria-label="Close">${ic("x")}</button></div><div class="mus-body"><p class="sub">Loading audio library...</p></div></div>`;
+  dlg.showModal();
+  try {
+    S.music = await api("/api/music");
+  } catch (e) { toast(e.message, "bad"); S.music = {categories:{}, trending_chips:[], tracks:[]}; }
+  drawMusicDlg();
+}
+function drawMusicDlg() {
+  const dlg = $("#musicdlg"), data = S.music || {categories:{}, trending_chips:[], tracks:[]};
+  const cats = Object.entries(data.categories || {});
+  const chips = data.trending_chips || [];
+  dlg.innerHTML = `<div class="mus-dlg">
+    <div class="mus-head"><h3>Add background music</h3><button class="btn icon ghost sm" data-act="musclose" aria-label="Close">${ic("x")}</button></div>
+    <div class="mus-body">
+      <div class="mus-search">
+        <input id="mus_q" value="${esc(MUS.q)}" placeholder="Search tracks or find trending Hindi phonk / Reels songs...">
+        <button type="button" class="btn sm primary" data-act="musfind">Find Trending</button>
+      </div>
+      <div class="mus-chips">${chips.map(c => `<button type="button" class="mus-chip" data-act="muschip" data-q="${esc(c)}">🔥 ${esc(c)}</button>`).join("")}</div>
+      <div class="mus-tabs">
+        <button type="button" class="mus-tab ${MUS.tab === "all" ? "on" : ""}" data-act="mustab" data-k="all">All</button>
+        ${cats.map(([k, lbl]) => `<button type="button" class="mus-tab ${MUS.tab === k ? "on" : ""}" data-act="mustab" data-k="${esc(k)}">${esc(lbl)}</button>`).join("")}
+      </div>
+      <div id="mus_online"></div>
+      <div id="mus_list" class="mus-list"></div>
+      <div class="mus-up">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <b style="font-size:12.5px">Add your own song / trending Reels audio</b>
+          <label class="btn sm" style="cursor:pointer">Upload MP3/WAV<input type="file" id="mus_file" accept="audio/*" hidden></label>
+        </div>
+        <div class="mus-linkrow">
+          <input id="mus_url" placeholder="Or paste YouTube / video link to extract audio...">
+          <select id="mus_cat">${cats.map(([k, lbl]) => `<option value="${esc(k)}"${k === "hindi" ? " selected" : ""}>${esc(lbl)}</option>`).join("")}</select>
+          <button type="button" class="btn sm" data-act="musimpurl">Save link</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  drawMusicList();
+  drawMusicOnline();
+}
+function drawMusicList() {
+  const box = $("#mus_list"); if (!box) return;
+  const tracks = (S.music?.tracks || []).filter(t => {
+    if (MUS.tab !== "all" && t.category !== MUS.tab) return false;
+    if (MUS.q && !`${t.title} ${t.artist} ${t.category}`.toLowerCase().includes(MUS.q.toLowerCase())) return false;
+    return true;
+  });
+  const cats = S.music?.categories || {};
+  box.innerHTML = tracks.length ? tracks.map(t => {
+    const on = D.mus?.id === t.id, playing = MUS.playing === t.id;
+    return `<div class="mus-row${on ? " on" : ""}">
+      <button type="button" class="mus-play${playing ? " on" : ""}" data-act="musplay" data-id="${esc(t.id)}" aria-label="Preview">${playing ? "⏸" : "▶"}</button>
+      <div class="mus-meta"><b>${esc(t.title)}</b><small>${esc(t.artist || "")}${t.duration ? " · " + fmt(t.duration) : ""} · ${esc(cats[t.category] || t.category)}${t.builtin && !t.cached ? " · ⬇ Downloads on first play" : ""}</small></div>
+      <button type="button" class="btn sm ${on ? "primary" : ""}" data-act="muspick" data-id="${esc(t.id)}">${on ? "Selected" : "Use"}</button>
+      ${t.builtin ? "" : `<button type="button" class="btn icon ghost sm" data-act="musdel" data-id="${esc(t.id)}" aria-label="Delete">${ic("trash")}</button>`}
+    </div>`;
+  }).join("") : `<p class="sub" style="padding:8px 0">No matching tracks in your library yet. Click <b>Find Trending</b> or upload an MP3 below.</p>`;
+}
+function drawMusicOnline() {
+  const box = $("#mus_online"); if (!box) return;
+  if (MUS.busy) { box.innerHTML = `<p class="sub" style="padding:6px 0">Searching trending audio...</p>`; return; }
+  if (!MUS.online) { box.innerHTML = ""; return; }
+  if (!MUS.online.length) { box.innerHTML = `<p class="sub" style="padding:6px 0">No online results found for that query.</p>`; return; }
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:12.5px">Trending online results</b><button type="button" class="btn sm ghost" data-act="musclearsearch">Clear</button></div>
+    <div class="mus-list">${MUS.online.map((r, idx) => `<div class="mus-row">
+      <div class="mus-meta"><b>${esc(r.title)}</b><small>${esc(r.artist || "YouTube")}${r.duration ? " · " + fmt(r.duration) : ""}</small></div>
+      <button type="button" class="btn sm primary" data-act="musimponline" data-i="${idx}">Import & Use</button>
+    </div>`).join("")}</div>`;
+}
+function musPreview(tid, btn) {
+  if (MUS.playing === tid) { musStop(); return; }
+  musStop();
+  if (!MUS.audio) MUS.audio = new Audio();
+  const t = (S.music?.tracks || []).find(x => x.id === tid);
+  MUS.playing = tid; MUS.mode = "dlg";
+  MUS.audio.src = `/api/music/${encodeURIComponent(tid)}/file`;
+  MUS.audio.loop = false;
+  MUS.audio.muted = false;
+  MUS.audio.volume = 0.7;
+  if (t?.default_offset) musSeek(MUS.audio, t.default_offset);
+  if (btn) { btn.classList.add("on"); btn.textContent = "…"; }
+  MUS.audio.onplaying = () => { if (MUS.playing === tid && btn) btn.textContent = "⏸"; };
+  MUS.audio.onended = () => musStop();
+  MUS.audio.onerror = () => { if (MUS.playing === tid) { musStop(); toast("Could not load preview audio.", "bad"); } };
+  MUS.audio.play().catch(() => { musStop(); toast("Could not play preview audio.", "bad"); });
+}
+async function musSearchOnline(q) {
+  MUS.q = (q || "").trim();
+  if (!MUS.q) return toast("Type what audio or song to search for.", "bad");
+  if ($("#mus_q")) $("#mus_q").value = MUS.q;
+  MUS.busy = true; MUS.online = null; drawMusicOnline(); drawMusicList();
+  try {
+    const r = await api("/api/music/search?q=" + encodeURIComponent(MUS.q));
+    MUS.online = r.results || [];
+  } catch (e) { toast(e.message, "bad"); MUS.online = null; }
+  MUS.busy = false; drawMusicOnline();
+}
+async function musImportTrack(url, title, category, btn) {
+  if (!url) return toast("Paste a link first.", "bad");
+  const was = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = "Importing..."; }
+  try {
+    const r = await send("/api/music/import", {url, title: title || "", category: category || "hindi"});
+    S.music = await api("/api/music");
+    const t = r.track;
+    D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: 0};
+    MUS.online = null; MUS.q = "";
+    toast(`Saved "${t.title}" to your library.`, "ok");
+    musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
+  } finally { if (btn) { btn.disabled = false; btn.textContent = was; } }
+}
+async function musUpload(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("category", MUS.tab !== "all" ? MUS.tab : "custom");
+  toast("Saving audio track...", "ok");
+  const data = await api("/api/music/upload", {method: "POST", body: fd});
+  S.music = await api("/api/music");
+  const t = data.track;
+  D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: 0};
+  toast(`Uploaded "${t.title}".`, "ok");
+  musStop(); $("#musicdlg").close(); cdRefreshMusic(true);
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target?.id === "mus_q") { e.preventDefault(); $('[data-act=musfind]')?.click(); }
+});
 function cdCal() {
   const box = $("#cdcal"); if (!box) return;
   const m = D.cal, [g0, n] = schGrid(m, "month"), today = schKey(Date.now()), sel = schKey(S.schAdd.t), mon = new Date(m).getMonth();
@@ -6194,7 +6491,8 @@ function postText() {   // the post text as it is in the clip editor right now
   const v = k => $(`#clipdlg [data-tx="${k}"]`)?.value || "";
   return {title: v("title"), description: v("description"), hashtags: v("hashtags").split(/\s+/).map(h => h.replace(/^#+/, "")).filter(Boolean)};
 }
-$("#clipdlg").addEventListener("close", () => { $("#clipdlg").innerHTML = ""; D.jid = null; });
+$("#clipdlg").addEventListener("close", () => { musStop(); $("#clipdlg").innerHTML = ""; D.jid = null; D.mus = null; });
+$("#musicdlg").addEventListener("close", () => musStop());
 $("#clipdlg").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 /* ============================================================ render + polling */
@@ -6657,7 +6955,9 @@ document.addEventListener("click", async e => {
     if (a === "whatsnew") return go("updates");
     if (a.startsWith("tpl") || a === "gotpls" || a === "cbopts" || a === "cbsave") return tplAct(a, d);
     if (a === "cdremake") { const v = $("#cd_tpl")?.value; if (!v) return;
-      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, {template: v}); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
+      const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), body = {template: v};
+      if (!musSame(D.mus, c?.music || null)) body.music = D.mus;
+      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Making it again in this style. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true); }
     if (a === "settab") { e.preventDefault(); if (S.tplEdit?.dirty && !await ask("Leave without saving?", "Your changes to this style are lost.", "Leave", true)) return;
       S.tplEdit = null; S.stab = d.k; remember("settings", d.k); return drawSettings(); }
     if (a === "updseen") { try { localStorage.setItem("peakcut_updated_seen", S.status.updated?.version || ""); } catch {} return drawShell(); }
@@ -6788,6 +7088,40 @@ document.addEventListener("click", async e => {
     if (a === "cdset") return cdEdit(d.f, d.v);
     if (a === "cdnudge") { const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); return cdEdit(d.k, Math.max(0, Math.round((Number(cdVal(c, d.k)) + Number(d.d)) * 10) / 10)); }
     if (a === "cddiscard") { D.draft = {}; const i = $("#clipdlg [data-hk]"); const c0 = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (i && c0) i.value = c0.hook; cdPaint(); cdSave("draft"); return cdView("video"); }
+    if (a === "openmusic") return openMusicDlg();
+    if (a === "musclose") { musStop(); return $("#musicdlg").close(); }
+    if (a === "clearmusic") { D.mus = null; return cdRefreshMusic(); }
+    if (a === "mustab") { MUS.tab = d.k; $$("#musicdlg .mus-tab").forEach(x => x.classList.toggle("on", x.dataset.k === d.k)); return drawMusicList(); }
+    if (a === "muschip") return musSearchOnline(d.q);
+    if (a === "musfind") return musSearchOnline($("#mus_q")?.value);
+    if (a === "musclearsearch") { MUS.online = null; return drawMusicOnline(); }
+    if (a === "musplay") return musPreview(d.id, b);
+    if (a === "cdmusprev") return cdPreviewSolo();
+    if (a === "muspick") {
+      const t = (S.music?.tracks || []).find(x => x.id === d.id); if (!t) return;
+      D.mus = {id: t.id, title: t.title, volume: D.mus?.volume ?? 20, duck: D.mus?.duck ?? true, offset: Number(t.default_offset || 0)};
+      musStop(); $("#musicdlg").close(); return cdRefreshMusic(true);
+    }
+    if (a === "musimponline") {
+      const r = (MUS.online || [])[Number(d.i)]; if (!r) return;
+      const cat = MUS.tab !== "all" ? MUS.tab : ($("#mus_q")?.value.toLowerCase().includes("phonk") ? "phonk" : "hindi");
+      return musImportTrack(r.url, r.title, cat, b);
+    }
+    if (a === "musimpurl") return musImportTrack($("#mus_url")?.value, "", $("#mus_cat")?.value || "hindi", b);
+    if (a === "musdel") {
+      await send(`/api/music/${encodeURIComponent(d.id)}`, {}, "DELETE");
+      S.music = await api("/api/music");
+      if (D.mus?.id === d.id) { D.mus = null; cdRefreshMusic(); }
+      return drawMusicList();
+    }
+    if (a === "applymusic") {
+      const body = {music: D.mus};
+      musStop();
+      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body);
+      toast(D.mus?.id ? "Updating video with background music..." : "Updating video without music...", "ok");
+      await tick();
+      return drawClipDlg(true);
+    }
     if (a === "cdupdate" || a === "cdcopy") {
       const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), body = {};
       ["hook", "style", "layout", "start", "end"].forEach(k => body[k] = cdVal(c, k));
