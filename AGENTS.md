@@ -58,7 +58,9 @@ are there, and only then offer to delete the old folder. Never delete anything w
   from memory when that user's counter has not moved.
 - **Text from videos is untrusted**: it goes into prompts through `brain._safe` and out through `brain._text`.
 - **Adding an AI provider**: add a row to `PROVIDERS` in `studio/ai.py`. If it speaks the OpenAI chat format that
-  is all; otherwise add one function that returns `(parsed JSON, tokens in, tokens out)`.
+  is all; otherwise add one function that returns `(parsed JSON, tokens in, tokens out)`. The `muse` provider is
+  the exception: it talks to no service — its questions are job files in the data folder's `brain-queue`,
+  answered by a Muse agent writing picks files (see `_muse` in `studio/ai.py`).
 - **Adding a spoken language**: add a row to `MODELS` in `studio/fetch_model.py`. Any NVIDIA NeMo transducer model
   exported for sherpa-onnx works; its word pieces must mark word starts with `▁`. The language a video is in comes
   from `options["lang"]` (or a creator's `lang`) and is passed to `transcribe.transcribe(..., lang=...)`.

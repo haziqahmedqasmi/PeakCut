@@ -1,10 +1,13 @@
 """Talking to the AI service. You bring your own key, and choose the service and model in the dashboard
 (the AI page) or in .env. What is saved from the dashboard is kept in ai.json in the data folder and wins.
 
-    PEAKCUT_AI_PROVIDER   gemini | openai | xai | groq | openrouter | anthropic | ollama | custom
+    PEAKCUT_AI_PROVIDER   gemini | openai | xai | groq | openrouter | anthropic | ollama | custom | muse
     PEAKCUT_AI_MODELS     one or more model ids, comma separated, tried in this order
     PEAKCUT_AI_KEY        your key (or PEAKCUT_AI_KEY_FILE, a file holding it)
     PEAKCUT_AI_BASE_URL   only for "custom" (any service that speaks the OpenAI chat format), or to override
+
+"muse" is the exception: no service, no key, no network. Each question is written to a job file in the
+data folder's brain-queue and a Muse agent answers it by writing a picks file (see _muse below).
 
 Every service is asked for the same thing: JSON that follows a small schema. Gemini takes the schema directly.
 The others are told the schema in the prompt and asked for a JSON object, which works with any chat model.
@@ -49,9 +52,13 @@ PROVIDERS = {
     "lmstudio": ("LM Studio (on this machine)", "http://127.0.0.1:1234/v1", "openai", "https://lmstudio.ai", ""),
     "ollama": ("Ollama (on this machine)", "http://127.0.0.1:11434/v1", "openai", "https://ollama.com", "llama3.1"),
     "custom": ("Custom (OpenAI-compatible)", "", "openai", "", ""),
+    # Muse (file handoff): no service at all. Each question is written to a job file in the data folder's
+    # brain-queue and the answer is read back from a picks file with the same name (see _muse below).
+    # No key, no address, no network: a Muse agent answers the questions.
+    "muse": ("Muse (file handoff)", "", "muse", "", "muse"),
 }
 ALIASES = {"google": "gemini", "grok": "xai", "claude": "anthropic", "local": "ollama"}
-NO_KEY = {"ollama", "lmstudio", "custom"}       # a model running on your own machine needs no key
+NO_KEY = {"ollama", "lmstudio", "custom", "muse"}   # a model running on your own machine needs no key; muse needs none at all
 
 # How much a model may say about one picture. The answer itself is one short line ("CAM x=..% y=..%"), so
 # the room here is for a model that thinks before it answers: a thinking model can spend a few hundred
@@ -117,7 +124,9 @@ def base_url() -> str:
 
 def ready() -> bool:
     c = current()
-    return bool(c["provider"] in PROVIDERS and c["models"] and base_url() and (c["key"] or c["provider"] in NO_KEY))
+    return bool(c["provider"] in PROVIDERS and c["models"]
+                and (c["provider"] == "muse" or base_url())     # muse answers from files: no address, no key
+                and (c["key"] or c["provider"] in NO_KEY))
 
 
 def public() -> dict:
@@ -479,6 +488,110 @@ def _parse(text):
     return out
 
 
+# ---------------------------------------------------------------- the Muse brain: a file handoff, no network AI call
+# With PEAKCUT_AI_PROVIDER=muse the pipeline never calls an AI service. Each question is written as a job
+# file in the data folder's brain-queue, and the answer is read back from a picks file with the same name.
+# A Muse agent (the one running this server, or any agent with the folder) reads the job, answers the
+# prompt in the exact JSON the schema asks for, and writes the picks file. Nothing leaves the machine.
+# Pictures are not sent: a question that mentions pictures is answered from the words alone.
+MUSE_QUEUE = "brain-queue"
+MUSE_WAIT_SECS = float(os.environ.get("PEAKCUT_MUSE_WAIT_SECS", "1800"))
+
+
+MUSE_README = """# The Muse brain: answer PeakCut's questions here
+
+PeakCut is set to the Muse brain, so it asks no AI service. Every question it has becomes one job
+file in this folder, named `<job-id>.json`. A Muse agent reads the job, answers it, and writes the
+answer back. Nothing leaves this machine.
+
+## How to answer one job
+
+1. Read `<job-id>.json`. It holds the full prompt (the transcript, the rules, what to pick) and the
+   JSON schema the answer must follow.
+2. Write ONLY the JSON value the prompt asks for into `<job-id>.picks.json` in this same folder:
+   - a clip-finding question asks for a JSON array of clip objects (start, end, score, hook, title,
+     description, hashtags, highlight_words, reason, category). An empty array `[]` is a valid
+     answer when nothing is worth clipping.
+   - a caption-fix question asks for a JSON array of strings, exactly one per numbered word slot,
+     in the same order. Keep a word as it is when it is right; fix spelling and obvious
+     mishearings only.
+   - any other question asks for whatever its prompt says: the prompt always says the shape.
+3. Write the picks file atomically: write `<job-id>.picks.json.tmp` first, then rename it to
+   `<job-id>.picks.json`. PeakCut polls for the file every few seconds and carries on the moment it
+   appears, so answer promptly: a question left unanswered holds the whole video up until the
+   wait runs out (30 minutes by default, PEAKCUT_MUSE_WAIT_SECS).
+4. If a question cannot be answered at all, write `<job-id>.error.json` holding
+   `{"error": "one short sentence why"}` instead. PeakCut then carries on without that answer
+   (a clip-finding question with no answer means that part of the video gets no clips).
+
+## Notes
+
+- The prompts are written for a chat model, so they say "answer with JSON only". For a file answer
+  that just means the picks file holds the JSON value itself, nothing else.
+- One video asks several questions: one per 15-minute stretch to find the clips, then one caption
+  fix per clip made. Answer each job file as it appears; the job file's prompt says which one it is.
+- Job files are kept as a record. A `.picks.json` file next to a job means it was answered.
+"""
+
+
+def _muse_queue():
+    """The folder questions and answers live in, with its instructions written once."""
+    q = config.DATA_DIR / MUSE_QUEUE
+    q.mkdir(parents=True, exist_ok=True)
+    readme = q / "README.md"
+    if not readme.exists():
+        readme.write_text(MUSE_README, encoding="utf-8")
+    return q
+
+
+def _muse(model: str, prompt: str, schema: dict, timeout: float | None = None, temperature: float = 0.4,
+          images=None):
+    """Ask the Muse brain: write the question to a job file and wait for the picks file.
+
+    Returns (the parsed JSON answer, 0, 0). `timeout` caps the wait when the caller gives one (a live
+    check); otherwise PEAKCUT_MUSE_WAIT_SECS (default 1800 seconds) applies. Pictures in `images`
+    are not sent: the prompt is text only."""
+    import time
+    import uuid
+    q = _muse_queue()
+    job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8]
+    job = {"job_id": job_id, "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model,
+           "how_to_answer": ("Write ONLY the JSON value the prompt asks for (a JSON array for clip lists and "
+                             "caption fixes, a JSON object when the prompt asks for one) into "
+                             f"{job_id}.picks.json in this same folder, atomically (temporary file, then "
+                             f"rename). If the question cannot be answered, write {job_id}.error.json holding "
+                             "{\"error\": \"reason\"} instead."),
+           "prompt": prompt, "schema": schema}
+    tmp = q / (job_id + ".json.tmp")
+    tmp.write_text(json.dumps(job, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(q / (job_id + ".json"))
+    wait = max(1.0, float(timeout)) if timeout is not None else MUSE_WAIT_SECS
+    deadline = time.monotonic() + wait
+    picks, err = q / (job_id + ".picks.json"), q / (job_id + ".error.json")
+    while time.monotonic() < deadline:
+        if err.exists():
+            try:
+                msg = (json.loads(err.read_text(encoding="utf-8")) or {}).get("error") or "the question was refused."
+            except (OSError, ValueError):
+                msg = "the question was refused."
+            raise AIError(f"Muse brain: {msg}"[:300])
+        if picks.exists():
+            try:
+                data = json.loads(picks.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                time.sleep(2)                    # a half-written file: give the rename a moment, then read again
+                try:
+                    data = json.loads(picks.read_text(encoding="utf-8"))
+                except (OSError, ValueError) as e:
+                    raise Unreadable("The Muse brain's picks file could not be read.") from e
+            if isinstance(data, dict) and "items" in data:
+                data = data["items"]
+            return data, 0, 0
+        time.sleep(5)
+    raise AIError(f"Muse brain did not answer job {job_id} within {wait:.0f}s. Answer {job_id}.json in "
+                  f"{q} (write {job_id}.picks.json), then run the job again.")
+
+
 # ---------------------------------------------------------------- one call
 def call(model: str, prompt: str, schema: dict, timeout: float | None = None, temperature: float = 0.4,
          images=None, thinking: str = ""):
@@ -489,6 +602,8 @@ def call(model: str, prompt: str, schema: dict, timeout: float | None = None, te
     for the models that can look at them. `thinking` is only understood by Gemini (a number is a thinking
     budget, a word a thinking level) and is left out for every other service."""
     how = PROVIDERS[provider()][2]
+    if how == "muse":
+        return _muse(model, prompt, schema, timeout, temperature, images=images)
     if how == "gemini":
         return _gemini(model, prompt, schema, timeout, temperature, images=images, thinking=thinking)
     return {"openai": _openai, "anthropic": _anthropic}[how](model, prompt, schema, timeout, temperature, images=images)
@@ -589,6 +704,8 @@ def see(prompt: str, image: bytes, timeout: float | None = None) -> tuple[str, i
     it. The picture is a JPEG, passed as base64 inside the ordinary message."""
     if not ready() or not image or not models():
         return "", 0, 0
+    if provider() == "muse":
+        return "", 0, 0      # the file brain cannot look at pictures: the caller carries on without it
     model = models()[0]
     b64 = base64.b64encode(image).decode()
     how = PROVIDERS[provider()][2]
