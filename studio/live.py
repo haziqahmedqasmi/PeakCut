@@ -824,6 +824,8 @@ class Session:
                                                 ask=(self.job.get("options") or {}).get("ask", ""))  # Auto (0) asks for one
         except Exception as e:  # noqa: BLE001
             self.job["ai"]["last_error"] = str(e)[-200:]
+            if isinstance(e, ai.Busy):    # the AI on this machine was answering other streams: skipped, not a fault
+                return self._verdict(verdict, "Skipped: AI busy")
             return self._verdict(verdict, "AI error: " + str(e)[-80:])
         self.checks += 1
         self.tokens += tok
