@@ -211,7 +211,7 @@ def list_models(provider_id=None, address=None, with_key=None) -> list:
                 found.append(mid)
     else:
         rows = data if isinstance(data, list) else data.get("data", [])
-        found = [m.get("id", "") for m in rows if isinstance(m, dict)]
+        found = [m.get("id", "") for m in rows if isinstance(m, dict) and _serves_chat(m)]
     found = sorted({m for m in found if m and _writes_text(m)}, key=_rank)[:400]
     return _usable(found, base, k) if how == "gemini" and k else found
 
@@ -255,14 +255,27 @@ def _usable(found: list, base: str, k: str) -> list:
 
 
 # Models a service lists that cannot write the text PeakCut asks for: speech, pictures, video, embeddings, safety
-# checks and the like. They are left out of the list so nobody picks one by mistake.
+# checks, decisions and the like. They are left out of the list so nobody picks one by mistake.
 _NOT_TEXT = ("whisper", "tts", "transcribe", "speech", "audio", "realtime", "dall-e", "image", "imagen", "veo-", "sora",
-             "lyria", "banana", "robotics", "embed", "moderation", "guard", "rerank", "babbage", "davinci", "-search", "computer-use", "aqa")
+             "lyria", "banana", "robotics", "embed", "moderation", "guard", "rerank", "babbage", "davinci", "-search",
+             "computer-use", "aqa", "decision", "decider", "detector", "classifier", "retriev", "gliner", "nvclip",
+             "calibration")
 
 
 def _writes_text(model_id: str) -> bool:
     low = model_id.lower()
     return not any(t in low for t in _NOT_TEXT)
+
+
+def _serves_chat(m: dict) -> bool:
+    """Some catalogs say which endpoints each model serves (NVIDIA marks its decision and system models this way,
+    beside the chat models). When an entry has that list, keep only models that include chat completions."""
+    ends = m.get("supported_endpoints")
+    if isinstance(ends, str):
+        ends = [ends]
+    if isinstance(ends, list) and ends:
+        return any("chat" in str(e).lower() for e in ends)
+    return True
 
 
 def _rank(model_id: str):
@@ -283,26 +296,37 @@ def recommended(found: list) -> str:
 
 
 def test() -> dict:
-    """One tiny request with the settings in use, to prove the key, the address and the model all work."""
+    """One tiny request with the settings in use, to prove the key, the address and the model all work. Every
+    chosen model is tried in turn, as clipping does, so a retired first choice does not stop a working one."""
     ms = models()
     if not ready():
         raise ValueError("Save a service, a model and a key first.")
     import time
-    for attempt in (1, 2):
-        try:
-            out, sent, wrote = call(ms[0], 'Answer with a JSON array that holds the single string "ok".', {"type": "ARRAY", "items": {"type": "STRING"}})
-            break
-        except Exception as e:
-            if is_busy(e):
-                if attempt == 1:
-                    time.sleep(2)
-                    continue
-                clear_problem()                 # the service answered: the key is fine, the model is just busy
-                return {"ok": True, "busy": True, "model": ms[0], "tokens": 0, "answer": ""}
-            note_problem(e)                     # the warning on the pages says why
-            raise
-    clear_problem()
-    return {"ok": True, "model": ms[0], "tokens": sent + wrote, "answer": str(out)[:80]}
+    failed, busy = None, None
+    for model in ms:
+        for attempt in (1, 2):
+            try:
+                out, sent, wrote = call(model, 'Answer with a JSON array that holds the single string "ok".', {"type": "ARRAY", "items": {"type": "STRING"}})
+                clear_problem()
+                return {"ok": True, "model": model, "tokens": sent + wrote, "answer": str(out)[:80]}
+            except Exception as e:  # noqa: BLE001
+                if is_busy(e):
+                    if attempt == 1:
+                        time.sleep(2)
+                        continue
+                    busy = busy or model
+                    break
+                try:
+                    e.model = model             # so a message about it names this model, not just the first one
+                except Exception:  # noqa: BLE001
+                    pass
+                failed = e
+                break
+    if failed is not None:
+        note_problem(failed)                    # the warning on the pages says why
+        raise failed
+    clear_problem()                             # the service answered: the key is fine, the model is just busy
+    return {"ok": True, "busy": True, "model": busy, "tokens": 0, "answer": ""}
 
 
 class AIError(RuntimeError):
@@ -340,10 +364,25 @@ def is_busy(e) -> bool:
     return bool(re.search(r"\bHTTP 5\d\d\b", str(e)))
 
 
+def _endpoint_missing(service: str, who: str) -> str:
+    """A 404 to the chat request itself: the model, account or address can't use chat completions."""
+    extra = ""
+    if who == "nvidia":
+        extra = (" If every model does this, ask NVIDIA to enable the Public API Endpoints permission for your "
+                 "account.")
+    elif who == "custom":
+        extra = " Check the service's address on the AI page."
+    return (f"{service} answered 404 for the chat request. The key works for listing models, but this model or "
+            f"account can't use chat completions (some listed models are retired or meant for a different "
+            f"endpoint). Pick another model on the AI page.{extra}")
+
+
 def explain(e, about: str = "") -> str:
     """What went wrong with an AI call, in words the owner can act on."""
     if isinstance(e, Busy):
         return ""
+    if isinstance(e, Unreadable):
+        return str(e)                           # written in plain words where the answer was read
     text, low = str(e), str(e).lower()
     who = ALIASES.get(about, about) if about else provider()      # the service being asked about
     service = PROVIDERS.get(who, ("The AI service",))[0]
@@ -351,7 +390,7 @@ def explain(e, about: str = "") -> str:
         # Ollama was reached and started answering: it is running, just too slow for the work given to it
         return ("Ollama is running but answers too slowly for this many recordings at once. Record fewer streams, "
                 "pick a smaller model on the AI page, or allow a longer wait (PEAKCUT_LIVE_AI_TIMEOUT).")
-    name = (models() or ["?"])[0]
+    name = getattr(e, "model", "") or (models() or ["?"])[0]
     m = re.match(r"HTTP (\d{3})\b", text)
     status = m.group(1) if m else ""
     if is_busy(e):
@@ -361,13 +400,22 @@ def explain(e, about: str = "") -> str:
     # A complaint about one request setting ("`temperature` is deprecated for this model") is not a retired model.
     refused_setting = bool(re.search(r"\b(temperature|top_p|top_k|max_tokens|stop_sequences|response_format|tool_choice|"
                                      r"frequency_penalty|presence_penalty|thinking)\b", low))
-    if not refused_setting and ("no longer available" in low or "deprecated" in low or "retired" in low or "discontinued" in low):
+    if not refused_setting and (status == "410" or "no longer available" in low or "deprecated" in low or "retired" in low
+                                or "discontinued" in low or "end of life" in low or "end-of-life" in low):
         return f"{service} has retired \"{name}\" (or it isn't available to new keys). Open the AI page, press Find models and pick a newer model."
+    # The service answered 404 to the chat address/model endpoint itself (NVIDIA does this for models on other
+    # endpoints or not enabled for the account): that is not an unknown model name.
+    if status == "404" and ("page not found" in low or "not found for account" in low or ("function" in low and "not found" in low)):
+        return _endpoint_missing(service, who)
     # Only a 404 that is about a model says the model is unknown. A 400 like "API key not found" or a stray
     # "404" inside some other message must not be reported as an unknown model.
     if (status == "404" and "model" in low) or (not status and ("404" in text or "not found" in low or "does not exist" in low or "unknown model" in low or "not_found" in low)) \
             or (status and "is not found for api version" in low):
         return f"{service} doesn't know the model \"{name}\". Open the AI page, press Find models and pick one from the list."
+    if status == "404":
+        return _endpoint_missing(service, who)
+    if "did not answer with json" in low:
+        return f"{service} answered, but not with the JSON PeakCut needs. Try again, or pick another model on the AI page."
     if "429" in text or "quota" in low or "rate limit" in low or "exhausted" in low:
         return f"{service} says the key has hit its limit or has no credit left. Check the account with {service}, or try again later."
     if "connect" in low or "timed out" in low or "timeout" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
