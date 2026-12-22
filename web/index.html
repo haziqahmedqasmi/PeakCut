@@ -3000,6 +3000,7 @@ const navIc = (n, v) => ic(S.view === v && I[n + "_f"] ? n + "_f" : n);
 const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
 const clock = t => new Date(t * 1000).toLocaleString([], {weekday:"short", hour:"2-digit", minute:"2-digit"});
 const when = t => new Date(t * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+const CLEANS = () => S.status?.cleans || {off: "Keep as spoken", text: "Hide in text", bleep: "Hide and bleep"};   // the swear filter
 const opts = (map, val) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}"${String(k) === String(val) ? " selected" : ""}>${esc(v)}</option>`).join("");
 
 async function api(path, opt) {
@@ -4402,6 +4403,8 @@ function drawAdd(variant) {
         <input id="o_maxlen" type="number" min="10" max="10800" step="5" value="60" inputmode="numeric" aria-label="Longest clip, seconds"><em>sec</em>`)}
       <div class="oc oc-cap"><div class="oc-h"><span>Captions</span><label class="oc-sw"><input type="checkbox" id="o_captions" data-caption-toggle checked aria-label="Captions"><i></i></label></div>
         <label class="oc-f oc-sel"><select id="o_caplang" aria-label="Caption language">${langItems().map(x => `<option value="${esc(x.v)}">${esc(x.label)}</option>`).join("")}</select>${ic("caret")}</label></div>
+      <div class="oc"><div class="oc-h"><span>Swear words</span></div>
+        <label class="oc-f oc-sel"><select id="o_clean" aria-label="Swear words">${opts(CLEANS(), "off")}</select>${ic("caret")}</label></div>
       <div class="oc-more">${langSeg("en")}<label class="oc-sw">Same text on every clip<input type="checkbox" id="o_same"><i></i></label></div>
       <div class="os-same">
         <label><span>Big text</span><input id="o_hook" maxlength="60" autocomplete="off" placeholder="Shown on the video"></label>
@@ -4524,6 +4527,8 @@ function jobOptions() {
   if ($("#o_hook")) { const same = $("#o_same").checked; o.hook_text = same ? $("#o_hook").value.trim() : ""; o.description_text = same ? $("#o_desc").value.trim() : ""; }
   const capt = $("#o_captions");          // sent when it is off, or changed by hand: otherwise the style and the streamer decide
   if (capt && (!capt.checked || capt.dataset.overridden)) o.captions = capt.checked;
+  const cl = $("#o_clean");               // sent when changed by hand: otherwise the streamer's own setting decides
+  if (cl && (cl.value !== "off" || cl.dataset.overridden)) o.clean = cl.value;
   if ($("#o_lang")?.value) o.lang = $("#o_lang").value;      // the language spoken
   if ($("#o_caplang")?.value) o.cap_lang = $("#o_caplang").value;   // the captions' language
   return o;
@@ -5581,6 +5586,7 @@ function drawCreatorForm() {
     <div class="card"><h2>Clips</h2>
       <div class="fields"><div class="f">Style${tplChip("cf_tpl", tplOf(c.template) ? c.template : S.tpl.default, {k: "template"})}</div>
         <label class="sw span"><input type="checkbox" data-k="captions" ${c.captions === false ? "" : "checked"}>Generate captions</label>
+        <label class="f">Swear words<select data-k="clean">${opts(CLEANS(), c.clean || "off")}</select><small class="sub" style="font-weight:400">Hidden in the captions, big text, title, description and hashtags ("f***"). "Hide and bleep" also beeps them in the sound.</small></label>
         <label class="f">Game<input data-k="game" value="${esc(c.game || "")}" placeholder="Read from the title"><small class="sub" style="font-weight:400">Left empty, the game is read from the stream's title. Set it for a streamer whose title says nothing: GTA 6, Fortnite, Elden Ring.</small></label>
         <label class="f">Shortest clip (seconds)<input data-k="min_len" type="number" value="${c.min_len}"></label>
         <label class="f">Longest clip (seconds)<input data-k="max_len" type="number" value="${c.max_len}"></label>
@@ -7376,7 +7382,9 @@ function drawClipDlg(full) {
         <div class="ce3-f"><label>Hashtags</label><input data-tx="hashtags" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#gaming #clips"></div>
         ${["done", "error"].includes(c.status) ? `<div class="ce3-f"><label>Style</label><div class="ce3-tpl">${tplChip("cd_tpl", tplOf(c.template) ? c.template : "", {made: !tplOf(c.template)})}
           <button class="btn sm primary" data-act="cdremake" hidden>${ic("scissors")}Make again</button></div>
-          ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
+          ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>
+        <div class="ce3-f"><label>Swear words</label><div class="seg">${Object.entries(CLEANS()).map(([k, l]) =>
+          `<button type="button" data-act="cdclean" data-k="${k}" aria-pressed="${(c.clean || "off") === k}">${esc(l)}</button>`).join("")}</div></div>` : ""}
         <div class="ce3-line"></div>
         <div id="dposts"></div>
         ${c.status !== "done" ? `<p class="ce2-note">${c.status === "error" ? "This clip couldn't be made, so it can't be posted." : "It can be posted once it's made."}</p>` : postSoon() ? soonBox() : accs.length ? (accs.every(gone) ? `<p class="ce2-note">It's going to every account you have.</p>` : `
@@ -9253,12 +9261,14 @@ document.addEventListener("change", async e => {
   if (t.id === "o_creator") {
     const toggle = $("#o_captions"), c = S.creators.find(c => c.id === t.value);
     if (toggle && !toggle.dataset.overridden) { toggle.checked = c?.captions !== false; syncCaptionStyle(toggle); }
+    const cl = $("#o_clean"); if (cl && !cl.dataset.overridden) cl.value = c?.clean || "off";       // the streamer's swear filter
     const hk = $("#o_hook"); if (hk && !hk.dataset.typed) hk.value = c?.hook_text || "";      // the creator's own text, unless one was typed here
     const ds = $("#o_desc"); if (ds && !ds.dataset.typed) ds.value = c?.description_text || "";
     if (hk && ds) $("#o_same").checked = !!(hk.value.trim() || ds.value.trim());
     return;
   }
   if (t.id === "o_hook" || t.id === "o_desc") t.dataset.typed = "1";
+  if (t.id === "o_clean") t.dataset.overridden = "1";
   if (t.hasAttribute("data-caption-toggle")) {
     if (t.id === "o_captions") t.dataset.overridden = "true";
     syncCaptionStyle(t);
@@ -9821,6 +9831,10 @@ document.addEventListener("click", async e => {
     }
     if (a === "cdview") return cdView(d.k);
     if (a === "cdset") return cdEdit(d.f, d.v);
+    if (a === "cdclean") {                  // the swear filter on this clip: made again with it
+      const c0 = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (!c0 || (c0.clean || "off") === d.k) return;
+      await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, {clean: d.k}); toast("Making it again. Posts wait for the new version.", "ok"); await tick(); return drawClipDlg(true);
+    }
     if (a === "cdnudge") { const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid); return cdEdit(d.k, Math.max(0, Math.round((Number(cdVal(c, d.k)) + Number(d.d)) * 10) / 10)); }
     if (a === "cddiscard") { D.draft = {}; const i = $("#clipdlg [data-hk]"); const c0 = jobOf(D.jid)?.clips.find(x => x.id === D.cid); if (i && c0) i.value = c0.hook; cdPaint(); cdSave("draft"); return cdView("video"); }
     if (a === "cdupdate" || a === "cdcopy") {

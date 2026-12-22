@@ -26,7 +26,7 @@ import asyncio
 import tempfile
 from . import clipstudio
 from . import admin as admins
-from . import campaigns, discover, rising, zernio
+from . import campaigns, discover, profanity, rising, zernio
 from . import account, load, shortcut, updates
 from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
                profiles, render, safe, templates, transcribe, usage)
@@ -775,7 +775,7 @@ def status(request: Request):
             "tour": not accounts.settings()["tour_done"], "ask_rating": _ask_rating(),
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) and (accounts.app_open(p) or bool(getattr(me_, "is_admin", False))) for p in accounts.PLATFORM_NAMES}, "open": {p: accounts.can_connect(p) and accounts.app_open(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
             "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS, "speech": _speech_brief(),
-            "cap_langs": brain.CAP_LANGS,
+            "cap_langs": brain.CAP_LANGS, "cleans": profanity.MODES,
             "waiting_posts": posting.waiting(), "posted_posts": posting.posted(), "release": config.RELEASE, "news_always": config.NEWS_ALWAYS,
             "zernio": config.ZERNIO_ON}
 

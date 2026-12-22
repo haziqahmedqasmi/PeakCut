@@ -61,6 +61,8 @@ Get the open-source version only from this repository: forks and copies linked e
   renders each one with captions in one of 23 ready-made styles, or a style of your own. Let it decide how many clips,
   how long and how good, or set that yourself, and tell the AI in your own words what to look for.
 - **Layouts for every video.** Fill the screen, split two people, game with the facecam on top, or follow the speaker.
+- **Swear filter.** Keep swear words as spoken, hide them in the text ("f***"), or hide them and beep them in the
+  sound, so a clip keeps its reach on Shorts, Reels and TikTok (see [Swear words](#swear-words)).
 - **Fix it by hand.** Mark a part of the video to clip it yourself, re-trim a clip in seconds, or open it in the Studio
   for cuts, text and music.
 - **Live clipping.** Records a stream into a rolling buffer and clips as it happens, using loudness, chat activity
@@ -276,6 +278,22 @@ and the captions, and of the game's main character, who is usually in the middle
 upright) is kept to at most 300 px tall and gets narrower instead, still against the left edge. To put it somewhere
 else, set `PEAKCUT_CAM_X` and `PEAKCUT_CAM_Y` in `.env` (its top-left corner, in pixels of the clip); if it then sits
 where the heading is, the heading moves below it.
+
+## Swear words
+
+Clips with swearing can lose reach on YouTube Shorts, Reels and TikTok. **Swear words** has three choices, for a
+video (in its options when you add it), as a streamer's default (on their page, under **Clips**), and for one clip
+(in the clip editor, which makes the clip again):
+
+- **Keep as spoken** (the default): nothing is changed.
+- **Hide in text**: swear words are masked in the captions, the big text, the title and the description, keeping the
+  first letter ("fucking" becomes "f******"). Hashtags that are swear words are left out.
+- **Hide and bleep**: the same, and in the sound each swear word is replaced by a beep, from the word timings.
+
+What is shown, downloaded and posted is already clean; posting masks the text once more, in case it was edited by
+hand. English is covered, and the common Hindi and Urdu swear words as people type them in Roman letters (Hinglish).
+Stretched spellings ("fuuuck") are caught, and words that only look alike ("class", "assist", "cocktail") are left
+alone. The word lists are in `studio/profanity.py`.
 
 ## Admins
 

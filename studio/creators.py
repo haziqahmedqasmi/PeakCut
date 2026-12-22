@@ -28,6 +28,7 @@ DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "cap
             # buffered quality review: off by default. When on, a live recording is judged in batches, with pictures
             "live_review": False, "live_review_min": 10, "live_review_focus": "",
             "lang": "en",    # the language this creator speaks: picks the speech model, for live recordings too
+            "clean": "off",  # the swear filter for this creator's clips: off, text, bleep (studio/profanity.py)
             # `campaigns` is every campaign this creator is clipped for (add_campaign and friends below). Each has
             # its own logo, small text, hashtags and colour. `campaign_use` is the one new videos and recordings
             # belong to ("" for none); its name, link and pay are also kept in campaign_name, campaign_url, rate_per_1k.
@@ -495,6 +496,9 @@ def _clean(data: dict) -> dict:
             v = v if v in brain.CAP_LANGS else ""
         elif k == "quality":
             v = 1080 if str(v) == "1080" else 720
+        elif k == "clean":              # the swear filter
+            from . import profanity
+            v = v if v in profanity.MODES else "off"
         elif k == "template":
             v = str(v)[:12]
             if v and not templates.get(v):

@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import (adskip, ai, alerts, auth, brain, capture, config, creators, ctx, facecam, games, hashtags, jobs, load, media,
+               profanity,
                render, review, transcribe, usage)
 
 # ":username!user@host PRIVMSG #channel :the message"
@@ -1063,7 +1064,8 @@ class Session:
     def _add_clip(self, c):
         self.n += 1
         c.update(id=f"clip{self.n:03d}", style=self.settings["style"], layout=self.settings["layout"],
-                 captions=self.job["options"].get("captions", True), status="queued", version=0, made_at=time.time())
+                 captions=self.job["options"].get("captions", True), clean=self.job["options"].get("clean", "off"),
+                 status="queued", version=0, made_at=time.time())
         if self.settings.get("look"):
             c.update(look=self.settings["look"], template=self.settings.get("template", ""))
         if self.job["options"].get("hook_text"):      # the person's own big text, in place of the AI's
@@ -1072,6 +1074,8 @@ class Session:
             c["description"], c["fixed_description"] = self.job["options"]["description_text"], True
         else:
             hashtags.apply(c, self.words, self.job.get("title", ""), self.job.get("uploader", ""), self._game())
+        if c["clean"] != "off":                       # the swear filter: what is shown and posted is already clean
+            profanity.clean_clip_text(c)
         with self.lock:
             self.job["clips"].append(c)
         jobs.save(self.job)

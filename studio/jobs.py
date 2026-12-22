@@ -12,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, quality, render, roman, safe, templates, transcribe, usage
+from . import ai, brain, config, creators, ctx, facecam, fetch_model, games, hashtags, load, media, profanity, quality, render, roman, safe, templates, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -113,7 +113,8 @@ DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "la
             "lang": "en",        # lang: the language spoken
             "template": "", "cap_lang": "", "ask": "",   # ask: Tell AI. cap_lang: the captions' language ("" is the language spoken)
             "auto_count": False, "auto_len": False,      # left to the AI: how many clips, and how long each is
-            "min_score": 0}      # only clips scoring this or higher are made; 0 leaves it to the AI
+            "min_score": 0,      # only clips scoring this or higher are made; 0 leaves it to the AI
+            "clean": "off"}      # the swear filter: off, text (masked in what people read), bleep (and beeped in the sound)
 AUTO_LEN = (10, 90)      # Length on Auto: each clip as long as its moment, inside these
 
 
@@ -170,6 +171,8 @@ def clean_options(options) -> dict:
                 continue
         elif k == "cap_lang":                    # the captions' language: "" is the language spoken
             v = v if v in brain.CAP_LANGS else ""
+        elif k == "clean":                       # the swear filter: off, text, bleep
+            v = v if v in profanity.MODES else DEFAULTS["clean"]
         else:                                    # range_start, range_end: seconds into the video
             try:
                 v = float(v)
@@ -393,7 +396,7 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
     if c:
         d = creators.root(c["id"]) / ("live" if kind == "live" else "videos") / jid
         s = creators.settings_for(c, camp)          # a campaign's own result rules win over the creator's
-        base = {**DEFAULTS, **{k: s[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "captions", "lang") if k in s},
+        base = {**DEFAULTS, **{k: s[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "captions", "lang", "clean") if k in s},
                 "hook_text": creators.clean_hook(s.get("hook_text")),
                 "description_text": creators.clean_description(s.get("description_text"))}
         if s.get("focus"):
@@ -602,6 +605,10 @@ def request_render(jid, cid, changes: dict):
         new["template"] = ""
     if "hashtags" in changes:
         new["hashtags"] = _tags(changes["hashtags"])
+    if "clean" in changes:
+        new["clean"] = changes["clean"] if changes["clean"] in profanity.MODES else "off"
+    if new.get("clean", "off") != "off":
+        profanity.clean_clip_text(new)        # an edited heading, title or description is masked too
     if new.get("style") not in render.STYLES:
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.LAYOUTS:
@@ -804,7 +811,7 @@ def _draw_key(job, clip) -> str:
     who = creators.get(job["creator"]) if job.get("creator") else None
     extras = creators.clip_extras(who, job.get("campaign")) if (who or job.get("campaign")) else None
     tl = ((who or {}).get("cap_lang") if job.get("kind") == "live" else o.get("cap_lang")) or ""
-    return json.dumps([clip.get(k) for k in ("look", "style", "layout", "template", "hook", "captions", "highlight_words")]
+    return json.dumps([clip.get(k) for k in ("look", "style", "layout", "template", "hook", "captions", "highlight_words", "clean")]
                       + [tl, extras], sort_keys=True, default=str)
 
 
@@ -1177,6 +1184,12 @@ def _render_one(job, clip, words):
         # a heading written in Urdu or Hindi letters is drawn in them; any other is kept to Latin letters as before
         local["hook"] = (clip.get("hook") or "") if script else roman.to_roman(clip.get("hook") or "")
         near = [dict(w, s=w["s"] - off, e=w["e"] - off) for w in (raw if script or not raw else roman.words(raw))]
+        if not near and clip.get("clean") == "bleep":
+            # the swear filter's bleeps need the words even when no captions are drawn (render_clip draws captions
+            # only when the style and the captions switch say so)
+            pool = (heard or {}).get("words") or words
+            near = [dict(w, s=w["s"] - off, e=w["e"] - off) for w in pool
+                    if clip["start"] - TRIM_ROOM - 1 <= w["s"] <= clip["end"] + TRIM_ROOM + 1]
         who = creators.get(job["creator"]) if job.get("creator") else None
         if who or job.get("campaign"):   # its campaign's hashtags first, the campaign's logo and small text on the video
             clip["hashtags"] = creators.with_tags(who, clip.get("hashtags"), job.get("campaign"))
@@ -1973,7 +1986,7 @@ def _run_job(job):
         for c in found:
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
                      end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"],
-                     captions=o.get("captions", True), status="queued", version=0)
+                     captions=o.get("captions", True), clean=o.get("clean", "off"), status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", "") if o.get("template") != templates.AUTO_ID else "")
             if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
@@ -1988,6 +2001,8 @@ def _run_job(job):
                 face = _facecam(job)
             if face:
                 c["facecam"] = face
+            if c["clean"] != "off":
+                profanity.clean_clip_text(c)  # what is shown, downloaded and posted is already clean
             job["clips"].append(c)
             futures.append((renders.submit(ctx.bind(make), c, list(words)), c))
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
@@ -2003,11 +2018,13 @@ def _run_job(job):
             taken.append(c)
         for c in sorted(taken, key=lambda c: c["start"]):
             c.update(id=f"clip{len(job['clips']) + 1:02d}", style=o["style"], layout=o["layout"],
-                     captions=o.get("captions", True), status="queued", version=0)
+                     captions=o.get("captions", True), clean=o.get("clean", "off"), status="queued", version=0)
             if o.get("look"):
                 c.update(look=o["look"], template=o.get("template", "") if o.get("template") != templates.AUTO_ID else "")
             if o.get("hook_text"):
                 c["hook"] = o["hook_text"]
+            if c["clean"] != "off":
+                profanity.clean_clip_text(c)
             job["clips"].append(c)
             futures.append((renders.submit(ctx.bind(make), c, list(words)), c))
         save(job)
@@ -2192,11 +2209,13 @@ def add_range(jid, a, b, hook=""):
             "hook": (heading or name)[:80], "title": name[:100], "description": "", "hashtags": [], "highlight_words": [],
             "reason": "Clipped by hand.", "asked": True, "hand": True, "style": o.get("style") or DEFAULTS["style"],
             "layout": o.get("layout") or DEFAULTS["layout"], "captions": o.get("captions", True),
-            "status": "queued", "version": 0, "made_at": time.time()}
+            "clean": o.get("clean", "off"), "status": "queued", "version": 0, "made_at": time.time()}
     if o.get("look"):
         clip.update(look=o["look"], template=o.get("template", "") if o.get("template") != templates.AUTO_ID else "")
     if o.get("hook_text") and not heading:
         clip["hook"] = o["hook_text"]
+    if clip["clean"] != "off":
+        profanity.clean_clip_text(clip)
     if piece:                        # made from that clip's kept stretch (the same file)
         clip.update(src=piece["src"], src_offset=piece["src_offset"], src_end=piece.get("src_end") or piece["end"])
     with _lock:
@@ -2212,6 +2231,8 @@ def add_range(jid, a, b, hook=""):
                     clip[k] = got[k]
             if not heading and not o.get("hook_text") and got.get("hook"):
                 clip["hook"] = got["hook"]
+            if clip.get("clean", "off") != "off":
+                profanity.clean_clip_text(clip)
             save(job)
         except Exception:  # noqa: BLE001 - named by its first words then
             traceback.print_exc()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, alerts, config, creators, ctx, jobs, live, zernio
+from . import accounts, alerts, config, creators, ctx, jobs, live, profanity, zernio
 
 _lock = threading.RLock()
 _FILE = config.DATA_DIR / "posts.json"
@@ -175,6 +175,12 @@ def credit_line(creator, uploader="") -> str:
     return f"🎥 Credit: {who}{site}"
 
 
+def shown(clip: dict) -> dict:
+    """The clip as it is posted. With the swear filter on, a copy with its title, description and hashtags masked:
+    nothing posted says what the clip hides, even after the text was edited by hand."""
+    return profanity.clean_clip_text(dict(clip)) if clip.get("clean", "off") != "off" else clip
+
+
 def _caption(clip, creator, uploader=""):
     # A description the person wrote themselves is posted as it is, without the AI's hashtags added to it, and
     # one that already ends with its hashtags does not get them twice.
@@ -212,6 +218,7 @@ def _post(p):
         if not acc:
             raise RuntimeError("That account was disconnected.")
         path = Path(job["dir"]) / "clips" / clip["file"]
+        clip = shown(clip)
         creator = creators.get(job["creator"]) or dict(creators.DEFAULTS, name="clips")
         title, cap = clip.get("title") or clip.get("hook") or "Clip", _caption(clip, creator, job.get("uploader", ""))
         if accounts.is_zernio(acc):

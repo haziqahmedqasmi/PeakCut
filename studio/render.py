@@ -8,7 +8,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from . import config, roman, split, templates, track
+from . import config, profanity, roman, split, templates, track
 from .media import NO_WINDOW, run
 
 W, H = config.OUT_W, config.OUT_H
@@ -732,6 +732,17 @@ def _pip_box(facecam):
 # The sound takes the same step as the picture (see _filter): after a seek both streams can still carry a
 # timestamp from the file, and moving only one of them would open a gap between sound and picture.
 AUDIO = "asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11"
+BEEP_HZ, BEEP_VOL = 1000, 0.22      # the swear filter's bleep: a plain 1 kHz tone, a little under full loudness
+
+
+def _audio(beeps=()):
+    """The sound filter. With the swear filter on bleep (beeps: [(from, to)] in seconds of the clip), each swear word
+    is replaced by a beep: the sound there is swapped for the tone, after the loudness is made even."""
+    if not beeps:
+        return AUDIO
+    on = "+".join(f"between(t\\,{a:.3f}\\,{b:.3f})" for a, b in beeps)
+    return (f"{AUDIO},aresample=48000,"
+            f"aeval=exprs='if({on}\\,{BEEP_VOL}*sin(2*PI*{BEEP_HZ}*t)\\,val(ch))':c=same")
 
 
 def _filter(layout, fg_h, facecam=None, fill=None):
@@ -965,7 +976,12 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
         hook_y = int(H * look["hook"]["y"] / 100)
     info = {"emoji": []}
     show_caps = look["cap"]["show"] and clip.get("captions", True) is not False     # the style, and the captions switch
-    ass = build_ass(words if show_caps else [], start, end, clip.get("hook", ""), look["cap"], clip.get("highlight_words", []),
+    clean = clip.get("clean", "off")
+    hook, shown = clip.get("hook", ""), words
+    if clean != "off":                    # the swear filter: masked on screen, and bleeped in the sound if asked
+        hook, shown = profanity.clean_text(hook), profanity.clean_words(words)
+    beeps = profanity.bleeps(words, start, end) if clean == "bleep" else []
+    ass = build_ass(shown if show_caps else [], start, end, hook, look["cap"], clip.get("highlight_words", []),
                     hook_y, cap_y, note=extras.get("note", ""), info=info, show_hook=look["hook"]["show"],
                     hook_look=look["hook"], script=clip.get("script") or "", places=places)
     # The clip is made in a short work folder and moved into place afterwards. The caption step of ffmpeg cannot
@@ -977,7 +993,7 @@ def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, sr
         # The title and description are also written into the file itself, for any place that reads them from it.
         meta = {"title": clip.get("title") or "", "description": clip.get("description") or "", "comment": clip.get("description") or ""}
         got = _render_in(work, src, out_dir, name, start, end, layout, fg_h, ass, look, cam, crop, face, info, extras, meta,
-                         picture=split.graph(podcast, crop) if podcast else track.graph(follow, crop) if follow else "")
+                         beeps=beeps, picture=split.graph(podcast, crop) if podcast else track.graph(follow, crop) if follow else "")
         return dict(got, layout=layout, hook_y=hook_y, cap_y=cap_y)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -1042,7 +1058,7 @@ def spare_pieces() -> int:
     return max(1, min(PIECES_MAX, int(idle // PIECE_THREADS), left))
 
 
-def _pieces(work, src, name, start, dur, more, fc_of, k, meta):
+def _pieces(work, src, name, start, dur, more, fc_of, k, meta, af=AUDIO):
     """A clip drawn as k pieces at once, each its own ffmpeg, then joined without drawing again. The same picture,
     captions and encoder settings as in one go: each piece is cut on a frame of the clip, sees the captions on the
     clip's clock, and starts with a keyframe; the sound is made once, for the whole clip, and joined on. Raises when
@@ -1067,7 +1083,7 @@ def _pieces(work, src, name, start, dur, more, fc_of, k, meta):
 
     def sound():
         r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(src), "-vn",
-                            "-map", "0:a:0", "-af", AUDIO, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", f"{name}.snd.m4a"],
+                            "-map", "0:a:0", "-af", af, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", f"{name}.snd.m4a"],
                            cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            creationflags=NO_WINDOW, timeout=900)
         if r.returncode:
@@ -1088,7 +1104,7 @@ def _pieces(work, src, name, start, dur, more, fc_of, k, meta):
 
 
 def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layout, fg_h, ass: str, look, cam, crop, face,
-               info, extras, meta, picture="") -> dict:
+               info, extras, meta, picture="", beeps=()) -> dict:
     global _qsv_ok
     (work / f"{name}.ass").write_text(ass, encoding="utf-8")
     (work / "f").mkdir()
@@ -1126,7 +1142,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
             last, n = f"ve{i}", n + 1
     base = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(src), *more,
             "-filter_complex", fc, "-map", f"[{last}]", "-map", "0:a:0",
-            "-af", AUDIO,
+            "-af", _audio(beeps),
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
     for k, v in (meta or {}).items():
         if v:
@@ -1157,7 +1173,7 @@ def _render_in(work: Path, src: Path, out_dir: Path, name: str, start, end, layo
         with _pieces_lock:
             _pieces_out += k
         try:
-            _pieces(work, src, name, start, end - start, more, fc_of, k, meta)
+            _pieces(work, src, name, start, end - start, more, fc_of, k, meta, _audio(beeps))
             ok = True
         except Exception:  # noqa: BLE001 - drawn in one go, as ever
             traceback.print_exc()
