@@ -2806,6 +2806,12 @@ def add_posts(body: dict = Body(...)):
     return {"queued": len(made), "paused": accounts.settings()["paused"]}
 
 
+@app.get("/api/results")
+def get_results(days: int = 30):
+    """The numbers of the posted clips, side by side for every network."""
+    return posting.results(days)
+
+
 @app.get("/api/schedule")
 def get_schedule(start: float, end: float):
     try:

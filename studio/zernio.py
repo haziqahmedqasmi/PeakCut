@@ -327,6 +327,32 @@ def state(post_id: str) -> tuple:
     return "waiting", ""
 
 
+COUNTS = ("views", "likes", "comments", "shares")
+
+
+def counts(ids: list, by: str = "postId") -> dict:
+    """How published posts are doing: {id: {"views", "likes", "comments", "shares", "link"}}. ids are Zernio's own post
+    ids, or with by="platformPostId" the ids the network gave the posts, which also finds posts made outside Zernio on
+    an account connected there. Zernio reads the networks about every 90 minutes. A post it has not read yet, or does
+    not know, is left out, and so is a number the network doesn't give: unknown is never shown as 0."""
+    out = {}
+    ids = [str(i) for i in dict.fromkeys(ids) if i]
+    for i in range(0, len(ids), 100):
+        ask, cursor = {by: ",".join(ids[i:i + 100]), "metrics": ",".join(COUNTS), "limit": 100}, ""
+        for _ in range(10):                                        # Zernio answers in pages
+            got = _call("GET", "/metrics/posts", key(), params={**ask, **({"cursor": cursor} if cursor else {})})
+            got = got if isinstance(got, dict) else {}
+            for r in got.get("data") or []:
+                m = r.get("metrics") if isinstance(r, dict) else None
+                n = {k: int(m[k]) for k in COUNTS if isinstance(m.get(k), (int, float))} if isinstance(m, dict) else {}
+                if n and r.get(by):
+                    out[str(r[by])] = {**n, "link": _link(r.get("platform"), r.get("platformPostUrl"))}
+            cursor = str((got.get("pagination") or {}).get("nextCursor") or "")
+            if not cursor:
+                break
+    return out
+
+
 def check(p: dict) -> tuple:
     """For the posting loop: what happened to post p (a dict from posts.json) since it was handed to Zernio."""
     try:

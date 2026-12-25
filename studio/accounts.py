@@ -456,14 +456,16 @@ def youtube_states(acc, ids: list) -> dict:
     return out
 
 
-def youtube_views(acc, ids: list) -> dict:
+def youtube_counts(acc, ids: list) -> dict:
+    """{video id: {"views", "likes", "comments"}}. A number YouTube doesn't give (likes hidden, comments off) is left out."""
     out = {}
     for i in range(0, len(ids), 50):
         r = _check(httpx.get("https://www.googleapis.com/youtube/v3/videos",
                              params={"part": "statistics", "id": ",".join(ids[i:i + 50])},
                              headers={"Authorization": f"Bearer {_yt_token(acc)}"}, timeout=30), "Reading YouTube views").json()
         for it in r.get("items", []):
-            out[it["id"]] = int(it["statistics"].get("viewCount", 0))
+            n = it.get("statistics") or {}
+            out[it["id"]] = {k: int(n[f]) for k, f in (("views", "viewCount"), ("likes", "likeCount"), ("comments", "commentCount")) if f in n}
     return out
 
 

@@ -474,21 +474,100 @@ def check_processing():
         _save()
 
 
+STATS_DAYS = 14             # how long a post's numbers are followed; after that the last ones are kept
+_stats_error = {}           # user id -> why Zernio gave no numbers the last time, shown on the Results page
+
+
 def _stats_for(recent):
-    recent = [p for p in recent if p.get("via") != "zernio"]      # Zernio posts: their numbers are on zernio.com
-    for aid in {p["account"] for p in recent if p["platform"] == "youtube"}:
+    """New numbers for these posts of the signed-in user. Each network is asked on its own: one that is down doesn't
+    stop the others."""
+    own = [p for p in recent if p.get("via") != "zernio"]
+    for aid in {p["account"] for p in own if p["platform"] == "youtube"}:
         acc = accounts.get(aid)
-        if acc:
-            views = accounts.youtube_views(acc, [p["remote_id"] for p in recent if p["account"] == aid])
-            for p in recent:
-                if p["account"] == aid and p["remote_id"] in views:
-                    p["views"] = views[p["remote_id"]]
-    for p in recent:
+        try:
+            counts = accounts.youtube_counts(acc, [p["remote_id"] for p in own if p["account"] == aid]) if acc else {}
+        except Exception:  # noqa: BLE001 - asked again in half an hour
+            continue
+        with _lock:
+            for p in own:
+                if p["account"] == aid and p["remote_id"] in counts:
+                    p.update(counts[p["remote_id"]])
+    for p in own:
         acc = accounts.get(p["account"]) if p["platform"] == "instagram" else None
-        if acc:
-            v = accounts.instagram_views(acc, p["remote_id"])
-            if v is not None:
+        try:
+            v = accounts.instagram_views(acc, p["remote_id"]) if acc else None
+        except Exception:  # noqa: BLE001
+            continue
+        if v is not None:
+            with _lock:
                 p["views"] = v
+    _zernio_stats([p for p in recent if p.get("via") == "zernio" and p.get("remote_id")],
+                  # TikTok gives an own app no numbers: Zernio has them when the same TikTok account is connected there
+                  [p for p in own if p["platform"] == "tiktok" and str(p.get("remote_id") or "").isdigit()])
+
+
+BARS = ("views", "likes", "comments")        # what the bars of the Results page can show
+
+
+def _note_day(posts):
+    """Keep each post's numbers as they stand today, so the Results page can show how many came in on each day."""
+    today = _day(time.time())
+    with _lock:
+        for p in posts:
+            now = {k: p[k] for k in BARS if p.get(k) is not None}
+            if now:
+                p.setdefault("by_day", {})[today] = now
+
+
+def _daily(posts, since) -> dict:
+    """The bars of the Results page, oldest day first, each network on its own, with its views, likes and
+    comments. "posted": today's numbers of what went out that day. "gained": what came in on that day, known only from
+    "counted_from", when PeakCut began to keep it. What a post from before that already had is on no day. A number
+    nobody has given is left out, never 0. The columns go back 90 days at most ("cut" says that they stop there)."""
+    posted, gained = {}, {}
+    first = min((day for p in posts for day in list(p.get("by_day") or {})), default=None)
+
+    def add(to, day, p, k, n):
+        row = to.setdefault(day, {}).setdefault(p["platform"], {})
+        row[k] = row.get(k, 0) + n
+    for p in posts:
+        out, last = _day(p["posted_at"]), {}
+        if p["posted_at"] >= since:
+            for k in BARS:
+                if p.get(k) is not None:
+                    add(posted, out, p, k, p[k])
+        for day, seen in sorted((p.get("by_day") or {}).items()):
+            for k, n in seen.items():
+                if k in last or out >= first:
+                    add(gained, day, p, k, max(0, n - last.get(k, 0)))
+            last.update(seen)
+    now = time.time()
+    oldest = max(since, min([p["posted_at"] for p in posts] or [now]))
+    start = max(oldest, now - 89 * 86400)
+    days, t = [], time.mktime(time.strptime(_day(start), "%Y-%m-%d")) + 43200        # noon: safe when the clocks change
+    while _day(t) <= _day(now):
+        days.append({"day": _day(t), "posted": posted.get(_day(t), {}), "gained": gained.get(_day(t), {})})
+        t += 86400
+    return {"days": days, "counted_from": first, "cut": _day(start) > _day(oldest)}
+
+
+def _zernio_stats(sent, tiktoks):
+    _stats_error.pop(ctx.uid(), None)
+    if not zernio.key():
+        return
+    try:
+        for ps, by in ((sent, "postId"), (tiktoks, "platformPostId")):
+            counts = zernio.counts([p["remote_id"] for p in ps], by) if ps else {}
+            for p in ps:
+                n = dict(counts.get(str(p["remote_id"])) or {})
+                link = n.pop("link", "")
+                new = link and not p.get("url")
+                with _lock:
+                    p.update(n, **({"url": link} if new else {}))
+                if new:
+                    _mirror(p)
+    except zernio.ZernioError as e:
+        _stats_error[ctx.uid()] = str(e)
 
 
 def _stats():
@@ -496,11 +575,37 @@ def _stats():
         for uid in {p.get("user") for p in _posts if p.get("user")}:
             try:
                 with ctx.as_user(uid):
-                    _stats_for([p for p in _mine() if p["status"] == "posted" and time.time() - p["posted_at"] < 14 * 86400])
+                    recent = [p for p in _mine() if p["status"] == "posted" and time.time() - p["posted_at"] < STATS_DAYS * 86400]
+                    _stats_for(recent)
+                    _note_day(recent)
             except Exception:  # noqa: BLE001
                 pass
         _save()
         time.sleep(1800)
+
+
+def results(days=30) -> dict:
+    """How the signed-in user's posted clips are doing: one row per clip, newest first, with its post on each network.
+    days: posts of the last so many days, 0 for all. A number nobody has given yet is None, never 0."""
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        raise ValueError("Pick how many days to show.")
+    # whole days, today included, so the list and the bars above it show the same posts
+    since = time.mktime(time.strptime(_day(time.time() - (days - 1) * 86400), "%Y-%m-%d")) if days > 0 else 0
+    names = {c["id"]: c["name"] for c in creators.all_creators()}
+    rows = {}
+    out = [p for p in _mine() if p["status"] == "posted" and not p.get("draft") and p.get("posted_at")]
+    for p in out:
+        if p["posted_at"] < since:
+            continue
+        r = _row(p, names)
+        c = rows.setdefault((p["job"], p["clip"]), {"job": p["job"], "clip": p["clip"], "title": p.get("title") or "", "creator": p.get("creator"),
+                                                    "creator_name": r["creator_name"], "cover": r["cover"], "clip_ok": r["clip_ok"], "at": r["at"], "posts": []})
+        c["at"] = min(c["at"], r["at"])
+        c["posts"].append({"platform": p["platform"], "account_name": p.get("account_name") or "", "url": p.get("url") or "", "at": r["at"], "day": _day(r["at"]),
+                           "via": p.get("via") or "", **{k: p.get(k) for k in zernio.COUNTS}})
+    return {"clips": sorted(rows.values(), key=lambda c: -c["at"]), "daily": _daily(out, since), "zernio": bool(zernio.key()), "note": _stats_error.get(ctx.uid(), "")}
 
 
 def cancel(pid):
@@ -561,7 +666,7 @@ def posted() -> int:
 
 def _row(p, names) -> dict:
     """One post as the schedule shows it: never the owner's id, plus the clip's cover picture when it still exists."""
-    r = {k: v for k, v in p.items() if k not in ("user", "remote_id", "tries", "waited", "zn")}
+    r = {k: v for k, v in dict(p).items() if k not in ("user", "remote_id", "tries", "waited", "zn", "by_day")}
     r["creator_name"] = names.get(p.get("creator"), "")
     r["at"] = p.get("posted_at") if p["status"] == "posted" and p.get("posted_at") else p["due_at"]
     job = jobs.get(p["job"])
@@ -614,7 +719,7 @@ def overview() -> dict:
     names = {c["id"]: c["name"] for c in all_cs}
     queue = sorted((p for p in _posts if p["status"] in OPEN), key=lambda p: p["due_at"])
     done = sorted((p for p in _posts if p["status"] in ("posted", "failed")), key=lambda p: -(p.get("posted_at") or p["due_at"]))[:15]
-    show = [{**{k: v for k, v in p.items() if k != "user"}, "creator_name": names.get(p["creator"], "")} for p in queue + done]
+    show = [{**{k: v for k, v in dict(p).items() if k not in ("user", "by_day")}, "creator_name": names.get(p["creator"], "")} for p in queue + done]
     # last 14 days, oldest first, for the home graph
     days = [_day(time.time() - 86400 * i) for i in range(13, -1, -1)]
     made, posted, views = {d: 0 for d in days}, {d: 0 for d in days}, {d: 0 for d in days}

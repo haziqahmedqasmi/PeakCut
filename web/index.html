@@ -691,6 +691,40 @@ a.ai-link{text-decoration:none}
 
 /* ---------- tables + logs */
 .scroll{overflow-x:auto}
+/* ---------- Results: the posted clips' numbers from every network */
+.res-bar{display:flex;margin-bottom:16px}
+.res-bar .seg,.res-day .seg,.res-top .seg{border:1px solid var(--line)}.res-bar .seg button,.res-day .seg button,.res-top .seg button{padding:7px 14px;white-space:nowrap}
+.res-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.res-tiles .tile{font:inherit;text-align:left;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.res-tiles .tile:hover,.res-tiles .tile:focus-visible{border-color:var(--line-2);background:var(--muted)}
+.res-tiles .tile[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand)}.res-tiles .tile[aria-pressed=true] i{background:#fff}
+.res-tiles .tile em{font-style:normal}.res-tiles .tile em::before{content:" · "}
+.res-day .card-head,.res-top .card-head{align-items:center}.res-day .card-head{margin-bottom:0}
+.res-clip{display:flex;align-items:center;gap:12px;min-width:200px}
+.res-clip img,.res-clip .no{width:32px;height:57px;flex:none;object-fit:cover;border-radius:var(--r-sm);background:var(--muted)}
+.res-clip b{display:block;font-weight:600;color:var(--brand-ink)}.res-clip small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
+.res-n a,.res-n b{font-size:14px;font-weight:500;color:var(--text);text-decoration:none}.res-n a:hover{color:var(--brand-deep);text-decoration:underline}
+.res-n b{font-weight:600;color:var(--brand-ink)}.res-n .z{color:var(--faint);font-weight:400}
+.res-t th .sch-plat{vertical-align:middle;margin-right:6px}
+.res-more{display:flex;justify-content:center;margin-top:14px}.res-h{margin:14px 0 0}
+@media (max-width:860px){.res-bar .seg,.res-day .seg,.res-top .seg{width:100%}table.res-t tr{grid-template-columns:repeat(4,1fr)!important}.res-tiles{gap:8px}.res-tiles .tile{padding:12px}.res-tiles .tile b{font-size:20px}.res-tiles .tile i{margin-bottom:10px}.res-tiles .tile em{display:block}.res-tiles .tile em::before{content:none}.res-day .card-head{margin-bottom:6px}}
+@media (min-width:861px){table.res-t{display:table}}
+.bars-leg{display:flex;margin-top:14px;gap:8px 20px;flex-wrap:wrap;font-size:13px;color:var(--dim)}.bars-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.bars-leg b{margin-left:6px;font-weight:600;color:var(--brand-ink);font-variant-numeric:tabular-nums}
+.bars{position:relative;height:250px;padding:18px 0 24px 46px;margin-top:14px}
+.bars-in{position:relative;height:100%;display:flex}
+.bars-g{position:absolute;left:0;right:0;height:1px;background:var(--line)}.bars-g span{position:absolute;right:100%;top:-8px;margin-right:8px;font-size:11px;line-height:16px;color:var(--faint);font-variant-numeric:tabular-nums}
+.bar-d{container-type:inline-size;position:relative;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;outline:0}
+.bar-d[data-act]{cursor:pointer}.bar-d:hover,.bar-d:focus-visible{background:var(--muted)}.bar-d.on{background:var(--brand-soft)}.bar-d:hover,.bar-d:focus-visible{z-index:5}
+.bar-s{width:min(24px,72%);flex-shrink:0;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;border-radius:4px 4px 0 0;overflow:hidden}
+.bar-s i{display:block;min-height:2px}
+.bar-v{font-size:11px;font-weight:600;color:var(--text);line-height:16px;white-space:nowrap}
+@container (max-width:31px){.bar-v{font-size:10px}}@container (max-width:23px){.bar-v{display:none}}  /* every column has its number, or none does when they are too narrow */
+.bar-l{position:absolute;top:100%;margin-top:6px;font-size:11px;color:var(--faint);white-space:nowrap}
+.bar-tip{display:none;position:absolute;top:0;left:100%;margin-left:6px;min-width:150px;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:#fff;font-size:12px;color:var(--dim);pointer-events:none}
+.bar-d.r .bar-tip{left:auto;right:100%;margin:0 6px 0 0}.bar-d:hover .bar-tip,.bar-d:focus-visible .bar-tip{display:block}
+.bar-tip b{display:block;color:var(--brand-ink);font-size:13px;margin-bottom:4px}.bar-tip span{display:flex;align-items:center;gap:6px;line-height:20px;white-space:nowrap}.bar-tip i{width:8px;height:8px;border-radius:2px}.bar-tip em{font-style:normal;font-weight:600;color:var(--text);margin-left:auto;padding-left:14px;font-variant-numeric:tabular-nums}
+.bars-in:hover .bar-d:focus-visible:not(:hover) .bar-tip{display:none}
+.bars-none{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--dim);pointer-events:none}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-size:12px;font-weight:500;color:var(--faint);padding:0 10px 10px;white-space:nowrap}
 td{padding:12px 10px;border-top:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
@@ -3511,6 +3545,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
     nav("campaigns", navIc("money", "campaigns"), "Campaigns", S.mc.list.length ? `<span class="count" title="Your campaigns">${S.mc.list.length}</span>` : "") +
     nav("studio", STU_IC, "Studio").replace('class="nav-item ', 'class="nav-item stu-nav ') +
     (postSoon() ? "" : nav("schedule", navIc("cal", "schedule"), "Schedule", schDot())) +
+    (S.status.posted_posts ? nav("results", ic("chart"), "Results") : "") +
     `<h4><span>Your streamers</span></h4>` +
     [...S.creators].sort((a, b) => (!!b.live_job - !!a.live_job) || (!!liveOn(b).length - !!liveOn(a).length)).map(c => nav("c:" + c.id, cav(c), c.name,
       c.live_job ? `<span class="sb-tag rec" title="Recording now"><i></i>Rec</span>`
@@ -3527,11 +3562,12 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
       <button class="icon-btn bell" data-act="bell" title="Notifications" aria-label="Notifications${S.status.unread ? `, ${S.status.unread} new` : ""}" aria-haspopup="dialog">${ic("bell")}${S.status.unread ? `<span class="dotn">${S.status.unread > 9 ? "9+" : S.status.unread}</span>` : ""}</button></div>` : ""));
   const c = creator();
   const recording = S.creators.filter(x => x.live_job).length;
-  let title = {overview:"Home", library:"All videos", settings:"Settings", styles:"Styles", usage:"AI", discover:"Streamers", campaigns:"Campaigns", schedule:"Schedule", updates:"What's new"}[S.view] || "", sub = "", act = "";
+  let title = {overview:"Home", library:"All videos", settings:"Settings", styles:"Styles", usage:"AI", discover:"Streamers", campaigns:"Campaigns", schedule:"Schedule", results:"Results", updates:"What's new"}[S.view] || "", sub = "", act = "";
   if (S.view === "usage") sub = "Your AI service and key, and what the AI has been used for.";
   if (S.view === "campaigns") sub = "Brands pay you per view.";
   if (S.view === "discover") sub = "Clipped live, 24/7.";
   if (S.view === "schedule") sub = "When your clips go out.";
+  if (S.view === "results") sub = "How your posted clips are doing.";
   if (S.view === "overview") sub = `${greeting()}. ${S.creators.length} streamer${S.creators.length === 1 ? "" : "s"}${recording ? `, ${recording} recording now` : ""}.`;
   if (S.view === "library") sub = "Every video and recording.";
   if (S.view === "settings") sub = (S.status.accounts === false ? "Your AI key, apps and storage." : "Profile, security, apps and AI.");
@@ -4258,7 +4294,7 @@ document.addEventListener("change", async e => {
   catch (err) { toast(err.message, "bad"); } finally { b.disabled = false; $(".pv", p).textContent = "Add to a creator"; }
 });
 
-const ROUTES = {overview: "", studio: "studio", library: "videos", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", updates: "updates"};
+const ROUTES = {overview: "", studio: "studio", library: "videos", settings: "settings", usage: "ai", styles: "styles", discover: "live", campaigns: "campaigns", schedule: "schedule", results: "results", updates: "updates"};
 /* On a phone, Settings, Streamers and Campaigns open on a list of their pages first; tapping one opens it, with a way back. */
 const PHONE = matchMedia("(max-width:860px)"), phone = () => PHONE.matches;
 const hubRow = (attrs, icon, name, about) => `<button type="button" class="set-link" ${attrs}>${ic(icon)}<span><b>${name}</b><small>${about}</small></span></button>`;
@@ -4358,6 +4394,7 @@ function go(v, tab, fromHistory) {
   else if (v === "updates") view.innerHTML = updatesPage();
   else if (v === "studio") { view.innerHTML = `<div id="stu"></div>`; drawStudio(true); }
   else if (v === "schedule") { view.innerHTML = `<div id="sched"></div>`; schMarkSeen(); loadSchedule(); }
+  else if (v === "results") { view.innerHTML = `<div id="results"><div class="set-load">Loading…</div></div>`; loadResults(); }
   else view.innerHTML = `<div id="stream"></div><div id="cbody"></div>`;   // the live player stays put across tabs: no restart, no rebuffer
   if ($("#add")) drawAdd(v === "overview" ? "hero" : "compact");
   if (v === "overview" && window.GradientASCII) { try { window._gaStop = GradientASCII($("#appAscii"), {colors: phone() ? ["#ff6f0f", "#ff8420", "#ff9d3d", "#ffb45e", "#ffffff"] : ["#ff7a2e", "#ff9a4a", "#ff9c8a", "#ffd566", "#ffffff"], shape: "horizon", characters: "-+xX", lightMode: true, cellSize: 16, density: 0.8, glyphOpacity: phone() ? 0.22 : 0.17, gradientOpacity: phone() ? 0.24 : 0.14, glow: 0.02, grain: 0.03, mouseInteraction: false, clickEffect: "none"}); } catch {} }
@@ -6050,6 +6087,80 @@ function schState() {
   let mode = "week"; try { mode = localStorage.getItem("schView") === "month" ? "month" : "week"; } catch {}
   return S.sch = {start: mode === "month" ? schMonth() : schMonday(), mode, plat: "", acc: "", st: "", camp: "", data: null, at: 0};
 }
+/* ---------------------------------------------------------------- Results
+   Three numbers, their days as columns, and the clips behind them. The number picked at the top is the one the columns
+   and the clips show; clicking a day shows the clips of that day. A number nobody has given yet is a dash, never 0. */
+async function loadResults() {
+  const s = S.res = S.res || {days: 30, sort: "top"}, days = s.days;
+  try { const d = await api("/api/results?days=" + days); if (s.days !== days) return; s.data = d; s.got = days; s.err = ""; }
+  catch (e) { if (s.days !== days) return; s.err = e.message; if (s.data) s.days = s.got; }        // the old numbers stay, under their own button
+  drawResults();
+}
+const RES_WHAT = [["views", "Views", "eye"], ["likes", "Likes", "heart"], ["comments", "Comments", "chat"]];
+const resSum = (ps, k) => { const known = ps.filter(p => p[k] != null); return known.length ? known.reduce((n, p) => n + p[k], 0) : null; };
+const resNum = n => n == null ? "–" : n.toLocaleString();
+const resDay = (day, o = {day: "numeric", month: "short"}) => new Date(day + "T12:00").toLocaleDateString([], o);
+/* A network keeps its colour whatever else is shown. */
+const NET_COL = {youtube: "#FF0000", tiktok: "#1E1613", instagram: "#C13584", twitter: "#0F9BB3", threads: "#B9770E", linkedin: "#0A66C2"};
+/* Views, likes or comments per day as columns, each made of its networks. */
+function resBars(plats, name) {
+  const s = S.res, d = s.data.daily; if (!d) return "";
+  const mode = s.bars || (s.data.clips.length ? "posted" : "gained"), what = s.what || "views", days = d.days, of = (x, k) => x[mode][k]?.[what] ?? null, sum = x => plats.reduce((n, k) => n + (of(x, k) || 0), 0);
+  const peak = Math.max(...days.map(sum), 0), out = new Set(s.data.clips.flatMap(c => c.posts.map(p => p.day)));
+  // four even steps, each a round number, so the axis reads 0, 500, 1,000...
+  const raw = Math.max(1, peak / 4), mag = 10 ** Math.floor(Math.log10(raw)), step = Math.ceil([1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag), top = step * 4;
+  const every = Math.max(1, Math.ceil(days.length / (phone() ? 4 : 10)));
+  const cols = days.map((x, i) => {
+    const n = sum(x), today = i === days.length - 1, unknown = mode === "gained" && (!d.counted_from || x.day < d.counted_from), pick = mode === "posted" && out.has(x.day), nets = plats.filter(k => x[mode][k] || (pick && s.data.clips.some(c => c.posts.some(p => p.day === x.day && p.platform === k))));
+    return `<div class="bar-d${i >= days.length / 2 ? " r" : ""}${pick && s.day === x.day ? " on" : ""}" tabindex="0"${pick ? ` role="button" data-act="resday" data-day="${x.day}" aria-pressed="${s.day === x.day}"` : ""} aria-label="${esc(resDay(x.day))}: ${unknown ? "not counted" : `${n.toLocaleString()} ${what}`}">
+      ${n ? `<span class="bar-v">${fmtK(n)}</span><div class="bar-s" style="height:${n / top * 100}%">${[...plats].reverse().map(k => of(x, k) ? `<i style="flex:${of(x, k)} 1 0;background:${NET_COL[k]}"></i>` : "").join("")}</div>` : ""}
+      ${(days.length - 1 - i) % every === 0 ? `<span class="bar-l">${today ? "Today" : esc(resDay(x.day))}</span>` : ""}
+      <div class="bar-tip"><b>${esc(resDay(x.day))}</b>${unknown ? "Not counted yet" : !nets.length ? (mode === "posted" ? "Nothing posted" : "No numbers that day") : nets.map(k => `<span><i style="background:${NET_COL[k]}"></i>${esc(name(k))}<em>${resNum(of(x, k))}</em></span>`).join("") + (nets.length > 1 ? `<span>Total<em>${n.toLocaleString()}</em></span>` : "")}</div></div>`;
+  }).join("");
+  const sub = (d.cut ? "The last 90 days. " : "") + (mode === "posted" ? "On the day the clip was posted. Click a day to see its clips." : d.counted_from ? `What came in on each day, counted since ${resDay(d.counted_from, {day: "numeric", month: "long"})}.` : "What came in on each day. Counting starts with the next update, within half an hour.");
+  return `<div class="card res-day"><div class="card-head"><div><h2>${RES_WHAT.find(w => w[0] === what)[1]} by day</h2><p class="sub"${mode === "gained" ? ` title="Each clip is followed for two weeks"` : ""}>${esc(sub)}</p></div>
+      <div class="seg" role="group" aria-label="Which day they stand on">${[["posted", "By posting day"], ["gained", "New each day"]].map(([k, l]) => `<button type="button" data-act="resbars" data-k="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div></div>
+    <div class="bars"><div class="bars-in">${[0, 1, 2, 3, 4].map(i => `<div class="bars-g" style="bottom:${i * 25}%"><span>${top >= 10000 ? fmtK(i * step) : (i * step).toLocaleString()}</span></div>`).join("")}${cols}${peak ? "" : `<div class="bars-none">No ${what} in these days yet</div>`}</div></div>
+    <div class="bars-leg">${plats.map(k => `<span><i style="background:${NET_COL[k]}"></i>${esc(name(k))}<b>${resNum(days.reduce((n, x) => of(x, k) == null ? n : (n || 0) + of(x, k), null))}</b></span>`).join("")}</div></div>`;
+}
+function drawResults() {
+  const box = $("#results"), s = S.res; if (!box || !s) return;
+  if (!s.data) return s.err ? put(box, `<p class="err">${esc(s.err)}</p>`) : undefined;
+  const clips = s.data.clips, all = clips.flatMap(c => c.posts), NETS = ["youtube", "tiktok", "instagram", "twitter", "threads", "linkedin"], plats = NETS.filter(k => all.some(p => p.platform === k));
+  // older clips still bring views: their networks belong in the columns too
+  const cols = NETS.filter(k => plats.includes(k) || s.data.daily?.days.some(x => Object.values(x.gained[k] || {}).some(n => n > 0)));
+  const what = s.what || "views", word = RES_WHAT.find(w => w[0] === what)[1].toLowerCase(), name = k => (APPS_BAR[k] || PLAT_MORE[k] || [k])[0], total = (c, w = what) => resSum(c.posts, w);
+  const bar = `<div class="res-bar"><div class="seg" role="group" aria-label="Posted in">${[[7, "7 days"], [30, "30 days"], [0, "All time"]].map(([n, l]) => `<button type="button" data-act="resdays" data-n="${n}" aria-pressed="${s.days === n}">${l}</button>`).join("")}</div></div>${s.err ? `<p class="err">${esc(s.err)}</p>` : ""}`;
+  if (!cols.length) return put(box, bar + `<div class="empty"><h3>Nothing posted in this time</h3><p>Posted clips show here with their views, likes and comments.</p></div>`);
+  // what came in today, once PeakCut has a reading to compare with
+  const d = s.data.daily, now = d?.counted_from ? d.days[d.days.length - 1].gained : null, fresh = k => now ? Object.values(now).reduce((n, x) => n + (x[k] || 0), 0) : 0;
+  const tiles = RES_WHAT.map(([k, l, i]) => `<button type="button" class="tile" data-act="reswhat" data-k="${k}" aria-pressed="${what === k}"><i>${ic(i)}</i><b>${resNum(resSum(all, k))}</b><span>${l}${fresh(k) ? `<em>+${fresh(k).toLocaleString()} today</em>` : ""}</span></button>`).join("");
+  // the clips: the five best (or newest), all of them when asked, or those of the day clicked above
+  const day = (s.bars || "posted") === "posted" && s.day && all.some(p => p.day === s.day) ? s.day : "";
+  const list = day ? clips.map(c => ({...c, posts: c.posts.filter(p => p.day === day)})).filter(c => c.posts.length) : clips;
+  const rows = s.sort === "new" ? list : [...list].sort((a, b) => (total(b) ?? -1) - (total(a) ?? -1) || (total(b, "views") ?? -1) - (total(a, "views") ?? -1)), show = day || s.all ? rows : rows.slice(0, 5);
+  const num = (n, tag = "b", more = "") => `<${tag}${n ? "" : ` class="z"`}${more}>${resNum(n)}</${tag}>`;
+  const cell = (c, k) => {
+    const ps = c.posts.filter(p => p.platform === k); if (!ps.length) return `<td data-l="${esc(name(k))}" class="num res-n"></td>`;
+    const n = resSum(ps, what), url = ps.find(p => /^https:\/\//.test(p.url))?.url, tip = n == null ? "No number yet" : url ? `Open on ${name(k)}` : name(k);
+    return `<td data-l="${esc(name(k))}" class="num res-n">${url ? num(n, "a", ` href="${esc(url)}" target="_blank" rel="noopener" title="${esc(tip)}"`) : num(n, "span", ` title="${esc(tip)}"`)}</td>`;
+  };
+  // why some numbers are missing, only when some are
+  const ownTT = p => p.via !== "zernio" && p.platform === "tiktok", none = k => all.some(p => p.views == null && k(p)), hints = [
+    s.data.note ? `Zernio gave no numbers: ${s.data.note}` : "",
+    none(p => p.via === "zernio") && !s.data.note ? "A dash means there is no number yet. Zernio reads the networks about every 90 minutes, and a newly connected account can take longer." : "",
+    none(ownTT) && !all.some(p => ownTT(p) && p.views != null) ? "TikTok gives no numbers for clips posted through your own TikTok app. Connect the same TikTok account on Zernio to see them here." : ""].filter(Boolean);
+  put(box, `${bar}<div class="res-tiles">${tiles}</div>
+    ${resBars(cols, name)}
+    ${clips.length ? `<div class="card res-top"><div class="card-head"><div><h2>${day ? `Posted on ${esc(resDay(day, {day: "numeric", month: "long"}))}` : s.sort === "new" ? "Newest clips" : "Best clips"}</h2><p class="sub">${esc(`${plural2(list.length, "clip")} posted, ${s.sort === "new" ? "newest first" : `most ${word} first`}`)}</p></div>
+        ${day ? `<button type="button" class="btn sm" data-act="resday" data-day="">Show all days</button>` : `<div class="seg" role="group" aria-label="Order">${[["top", "Best"], ["new", "Newest"]].map(([k, l]) => `<button type="button" data-act="ressort" data-k="${k}" aria-pressed="${s.sort === k}">${l}</button>`).join("")}</div>`}</div>
+      <table class="stack res-t"><tr><th>Clip</th>${plats.map(k => `<th class="num">${schPlat(k)}${esc(name(k))}</th>`).join("")}${plats.length > 1 ? `<th class="num">Total</th>` : ""}</tr>
+      ${show.map(c => `<tr><td data-l="Clip" class="c-main"><div class="res-clip">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy">` : `<span class="no"></span>`}<div>${c.clip_ok ? `<a class="lnk" href="#" data-act="openclip" data-j="${esc(c.job)}" data-c="${esc(c.clip)}">${esc(c.title || "Untitled clip")}</a>` : `<b>${esc(c.title || "Untitled clip")}</b>`}<small>${[c.creator_name, when(c.at)].filter(Boolean).map(esc).join(" · ")}</small></div></div></td>
+        ${plats.map(k => cell(c, k)).join("")}${plats.length > 1 ? `<td data-l="Total" class="num res-n">${num(total(c))}</td>` : ""}</tr>`).join("")}</table>
+      ${!day && rows.length > 5 ? `<div class="res-more"><button type="button" class="btn sm" data-act="resall">${s.all ? "Show fewer" : `Show all ${rows.length}`}</button></div>` : ""}
+      ${hints.map(h => `<p class="help res-h">${esc(h)}</p>`).join("")}</div>` : ""}`);
+}
+
 async function loadSchedule() {
   const s = schState(), m = s.start, md = s.mode, [from, n] = schGrid(m, md), to = schAdd(from, n);
   try { const d = await api(`/api/schedule?start=${from / 1000}&end=${to / 1000}`); if (s.start === m && s.mode === md) { s.data = d; s.at = Date.now(); } }
@@ -9808,6 +9919,12 @@ document.addEventListener("click", async e => {
       return loadSchedule();
     }
     if (a === "pause") { await send("/api/settings", {paused:!S.overview.paused}, "PUT"); return loadOverview(); }
+    if (a === "resdays") { Object.assign(S.res, {days: +d.n, day: ""}); return loadResults(); }
+    if (a === "resbars") { S.res.bars = d.k; return drawResults(); }
+    if (a === "reswhat") { S.res.what = d.k; return drawResults(); }
+    if (a === "resday") { S.res.day = S.res.day === d.day ? "" : d.day; drawResults(); if (S.res.day) $(".res-top")?.scrollIntoView({block: "nearest", behavior: "smooth"}); return; }
+    if (a === "resall") { S.res.all = !S.res.all; return drawResults(); }
+    if (a === "ressort") { S.res.sort = d.k; return drawResults(); }
     if (a === "pcancel" || a === "pretry") { await api(`/api/posts/${d.id}/${a === "pcancel" ? "cancel" : "retry"}`, {method:"POST"}); return S.view === "schedule" ? loadSchedule() : loadOverview(); }
     if (a === "ssave") { await saveSettings(); toast("Saved", "ok"); return drawSettings(); }
     if (a === "plansave") {
@@ -9933,6 +10050,7 @@ $("#main").addEventListener("scroll", () => $(".topbar").classList.toggle("stuck
   if (!S.cp.rows) loadCampaigns();          // for the count beside Campaigns in the sidebar
   Promise.all([loadMyCamps(), loadTpls()]).then(() => { drawShell(); drawCampBar(); if (S.view === "campaigns") drawCampView(); if (creator() && S.ctab === "campaign") drawCreatorForm(); if ($("#add")) drawAdd(S.view === "overview" ? "hero" : "compact"); });
   setInterval(async () => { try { S.status = await api("/api/status"); drawShell(); if (S.view === "overview") drawOverview(); checkNew(); checkRelease(); } catch {} }, 15000);
+  setInterval(() => { if (S.view === "results" && !document.hidden) loadResults(); }, 60000);
   setInterval(() => { if (S.view === "schedule" && !document.hidden && !$("#formdlg").open && !$("#schdlg").open) loadSchedule(); }, 30000);   // posts going out, views coming in
   if (S.view !== "overview" && S.view !== "discover") Promise.all([loadFamous(), loadLive()]).then(drawShell);
   setInterval(() => { if (!document.hidden && S.view !== "overview" && S.view !== "discover") Promise.all([loadFamous(), loadLive()]).then(drawShell); }, 180000);

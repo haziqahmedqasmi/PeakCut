@@ -126,6 +126,7 @@ def main() -> int:
                 ("one clip out of a long HLS video (Twitch)", ["tests/test_hls_section.py"]),
                 ("a clip starts where it was cut, not on a repeated frame", ["tests/test_clip_start.py"]),
                 ("posting through Zernio with one key, beside the direct accounts", ["tests/test_zernio.py"]),
+                ("results: the numbers of posted clips from every network", ["tests/test_results.py"]),
                 ("posting to X, LinkedIn and Threads with your own apps", ["tests/test_networks.py"]),
                 ("a clip's stretch that came back as a scrap is never cut into a clip", ["tests/test_piece_check.py"]),
                 ("Auto brand kit: the AI picks one ready-made look for a whole video", ["tests/test_autostyle.py"]),

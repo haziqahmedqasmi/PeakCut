@@ -223,8 +223,12 @@ key, so you don't have to register a developer app with each network.
 
 From then on, Zernio accounts can be picked like any other: when posting a clip, on the Schedule, and for a
 streamer's or campaign's auto-post. PeakCut uploads the clip to Zernio, Zernio posts it, and the post shows as
-Posted with its link once it is up (or Failed, with Zernio's reason). Views are not tracked for Zernio posts; see
-them in Zernio.
+Posted with its link once it is up (or Failed, with Zernio's reason).
+
+**Results** in the sidebar shows every posted clip with its views, likes and comments from each network side by side. For Zernio
+posts the numbers come from Zernio, which reads the networks about every 90 minutes, so a new post shows a dash first.
+If you connect accounts with fewer permissions, keep the one for insights or video statistics on: without it there are
+no numbers. TikToks posted through your own TikTok app get numbers too when the same account is connected on Zernio.
 
 Good to know:
 
