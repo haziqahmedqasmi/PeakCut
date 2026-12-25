@@ -950,8 +950,10 @@ def link_preview(request: Request, url: str = ""):
         raise HTTPException(422, str(e))
     except HTTPException:
         raise
-    except Exception:
-        raise HTTPException(422, "Couldn't open that video. Check the link is public and complete.")
+    except Exception as e:
+        # Keep helpful media errors without exposing unexpected exception details.
+        detail = safe.known_media_error(e) or "Couldn't open that video. Check the link is public and complete."
+        raise HTTPException(422, detail)
 
 
 @app.get("/api/preview/frames")
