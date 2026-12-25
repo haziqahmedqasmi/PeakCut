@@ -1,4 +1,5 @@
 """Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+import contextlib
 import os
 import re
 import shutil
@@ -909,10 +910,34 @@ _qsv_ok = None
 RENDER_SECONDS = 600      # one clip's video encode; far beyond normal, so a frozen encoder is stopped, not waited on
 
 
+@contextlib.contextmanager
+def _seekable(src: Path, folder: Path):
+    """The video to draw from, in a file ffmpeg can start reading at any second. A recording's .ts file has no index:
+    asked to start between two full pictures (they come every 2-4 seconds), ffmpeg gives the sound from the second
+    asked for but the picture only from the next full one, so the picture ran up to 4 seconds ahead of the sound.
+    The same video copied into an .mkv (nothing encoded again, about a second) has an index, and both start together."""
+    if src.suffix.lower() != ".ts":
+        yield src
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix="seek-", suffix=".mkv", dir=folder)
+    os.close(fd)
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(src.resolve()), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", tmp])
+        yield Path(tmp).resolve()
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
 def render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, src_w: int, src_h: int, extras: dict = None) -> dict:
     """Writes <name>.mp4, <name>.jpg and <name>.ass into out_dir. Returns file names.
     extras: what the creator's campaign puts on every clip: {"logo": {"path", "pos", "size"}, "note": "a fixed line",
     "cam": where the streamer's cam was found in the source (shares of its frame)}."""
+    with _seekable(Path(src), Path(out_dir)) as readable:
+        return _render_clip(readable, out_dir, name, clip, words, src_w, src_h, extras)
+
+
+def _render_clip(src: Path, out_dir: Path, name: str, clip: dict, words: list, src_w: int, src_h: int, extras: dict = None) -> dict:
     extras = extras or {}
     start, end = float(clip["start"]), float(clip["end"])
     if start < 0:

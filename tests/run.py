@@ -125,6 +125,7 @@ def main() -> int:
                 ("clip timestamps stay in order before ffmpeg runs", ["tests/test_clip_timestamps.py"]),
                 ("one clip out of a long HLS video (Twitch)", ["tests/test_hls_section.py"]),
                 ("a clip starts where it was cut, not on a repeated frame", ["tests/test_clip_start.py"]),
+                ("the picture and sound of a clip from a recording stay together", ["tests/test_sound_sync.py"]),
                 ("posting through Zernio with one key, beside the direct accounts", ["tests/test_zernio.py"]),
                 ("posting to X, LinkedIn and Threads with your own apps", ["tests/test_networks.py"]),
                 ("a clip's stretch that came back as a scrap is never cut into a clip", ["tests/test_piece_check.py"]),
