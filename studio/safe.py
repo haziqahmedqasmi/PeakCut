@@ -43,6 +43,19 @@ def download_reason(s: str):
     return DOWNLOAD.get(code)
 
 
+def known_media_error(e, limit=600):
+    """Only known, safe media failure messages; unknown exceptions stay private."""
+    s = _COLOURS.sub("", str(e))
+    why = download_reason(s)
+    if why:
+        return why
+    if _NO_PICTURE.search(s):
+        return NO_PICTURE[-limit:]
+    if _NO_FORMATS.search(s):
+        return NO_FORMATS[-limit:]
+    return None
+
+
 def friendly(e, limit=600) -> str:
     """An error message for the user: trimmed, with any server file paths and yt-dlp's developer notes removed. A
     missing ffmpeg, which Windows reports only as "the system cannot find the file specified", is said in plain words
@@ -52,12 +65,8 @@ def friendly(e, limit=600) -> str:
     if told:
         return told
     s = _COLOURS.sub("", str(e))
-    why = download_reason(s)
+    why = known_media_error(s, limit)
     if why:
         return why
-    if _NO_PICTURE.search(s):
-        return NO_PICTURE[-limit:]
-    if _NO_FORMATS.search(s):
-        return NO_FORMATS[-limit:]
     s = _PREFIX.sub("", _REPORT.sub("", s)).strip() or s
     return _PATH.sub("[file]", s[-limit:])

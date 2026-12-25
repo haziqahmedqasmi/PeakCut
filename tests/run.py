@@ -104,6 +104,7 @@ def main() -> int:
                 ("rising now: your streamers' fastest-growing new videos", ["tests/test_rising.py"]),
                 ("clip anyway when nothing was found", ["tests/test_clip_anyway.py"]),
                 ("yt-dlp errors in plain words", ["tests/test_friendly_errors.py"]),
+                ("link preview errors in plain words", ["tests/test_preview_errors.py"]),
                 ("live clips keep their footage while waiting", ["tests/test_live_buffer.py"]),
                 ("buffered quality review of live recordings", ["tests/test_live_review.py"]),
                 ("the recorder service runs ffmpeg apart from the app", ["tests/test_recorder.py"]),
