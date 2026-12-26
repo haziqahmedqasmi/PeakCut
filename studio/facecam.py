@@ -43,6 +43,9 @@ STILL_SHARE = 0.30         # at most this much of a webcam picture may be moving
 EDGE_FLUSH = 0.02          # a side this close to the frame's own edge is the edge
 MATCH = 0.35               # how much a box the AI points at must cover a measured box to be that box
 EDGE = 2.2                 # how much brighter than the average line a border must be
+MIN_PEAK = 40.0            # and at least this much change in absolute terms: on a near-black or
+                           # flat picture the median line is ~0, so a ratio alone lets codec
+                           # artifacts (a few grey levels) pass as borders
 
 
 def _frames(path: str | Path, count: int = MAX_FRAMES) -> np.ndarray:
@@ -94,7 +97,7 @@ def _peaks(profile: np.ndarray, limit: int) -> list[tuple[int, float]]:
     med = float(np.median(profile)) or 1.0
     out = []
     for i in range(1, len(profile) - 1):
-        if profile[i] >= profile[i - 1] and profile[i] > profile[i + 1] and profile[i] > EDGE * med:
+        if profile[i] >= profile[i - 1] and profile[i] > profile[i + 1] and profile[i] > EDGE * med and profile[i] >= MIN_PEAK:
             out.append((i, float(profile[i] / med)))
     return sorted(out, key=lambda p: -p[1])[:limit]
 

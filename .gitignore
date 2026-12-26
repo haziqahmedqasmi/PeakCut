@@ -30,3 +30,9 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Added by Arena auto-fix
+node_modules/
+dist/
+coverage/
+*.bak
