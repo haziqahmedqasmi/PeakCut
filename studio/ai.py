@@ -181,6 +181,9 @@ def remove_key() -> dict:
     return public()
 
 
+MOST_MODELS = 5000          # far more than any service lists; only stops a broken answer from filling the page
+
+
 def list_models(provider_id=None, address=None, with_key=None) -> list:
     """The model ids a service offers, so the settings page can show a list to pick from."""
     c = current()
@@ -213,7 +216,7 @@ def list_models(provider_id=None, address=None, with_key=None) -> list:
     else:
         rows = data if isinstance(data, list) else data.get("data", [])
         found = [m.get("id", "") for m in rows if isinstance(m, dict) and _serves_chat(m)]
-    found = sorted({m for m in found if m and _writes_text(m)}, key=_rank)[:400]
+    found = sorted({m for m in found if m and _writes_text(m)}, key=_rank)[:MOST_MODELS]
     return _usable(found, base, k) if how == "gemini" and k else found
 
 

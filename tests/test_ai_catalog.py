@@ -58,6 +58,14 @@ with patch.object(ai.httpx, "get", return_value=R(200, mixed)):
     check("a model that cannot answer in text is left out", ai.list_models("trustedrouter", with_key="sk-tr-test-1234567890"),
           ["acme/both-2", "acme/unsaid-2", "acme/writer-2"])
 
+# A router lists many hundreds of models, and all of them can be picked
+many = {"data": [{"id": f"maker-{n}/writer-{n}"} for n in range(1200)]}
+with patch.object(ai.httpx, "get", return_value=R(200, many)):
+    check("every model of a long list is offered", len(ai.list_models("trustedrouter", with_key="sk-tr-test-1234567890")), 1200)
+endless = {"data": [{"id": f"maker/writer-{n}"} for n in range(ai.MOST_MODELS + 50)]}
+with patch.object(ai.httpx, "get", return_value=R(200, endless)):
+    check("a list without end is cut", len(ai.list_models("openrouter", with_key="sk-or-test-1234567890")), ai.MOST_MODELS)
+
 # A plain list without endpoint metadata is untouched for services other than NVIDIA
 plain = {"data": [{"id": "b-model"}, {"id": "a-model"}]}
 with patch.object(ai.httpx, "get", return_value=R(200, plain)):
