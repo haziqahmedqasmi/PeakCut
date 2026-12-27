@@ -49,6 +49,23 @@ check("a model with a chat endpoint is kept even when its name is not a hint",
 check("a model on another endpoint is left out", "acme/router-8b" in found, False)
 check("the recommended model is one that can chat", ai.recommended(found), "nvidia/nemotron-3.5-chat-8b")
 
+# TrustedRouter's list also has models that answer with pictures, video or sound
+mixed = {"data": [{"id": "acme/writer-2", "architecture": {"output_modalities": ["text"]}},
+                  {"id": "acme/painter-2", "architecture": {"output_modalities": ["image"]}},
+                  {"id": "acme/both-2", "architecture": {"output_modalities": ["image", "text"]}},
+                  {"id": "acme/unsaid-2", "architecture": None}]}
+with patch.object(ai.httpx, "get", return_value=R(200, mixed)):
+    check("a model that cannot answer in text is left out", ai.list_models("trustedrouter", with_key="sk-tr-test-1234567890"),
+          ["acme/both-2", "acme/unsaid-2", "acme/writer-2"])
+
+# A router lists many hundreds of models, and all of them can be picked
+many = {"data": [{"id": f"maker-{n}/writer-{n}"} for n in range(1200)]}
+with patch.object(ai.httpx, "get", return_value=R(200, many)):
+    check("every model of a long list is offered", len(ai.list_models("trustedrouter", with_key="sk-tr-test-1234567890")), 1200)
+endless = {"data": [{"id": f"maker/writer-{n}"} for n in range(ai.MOST_MODELS + 50)]}
+with patch.object(ai.httpx, "get", return_value=R(200, endless)):
+    check("a list without end is cut", len(ai.list_models("openrouter", with_key="sk-or-test-1234567890")), ai.MOST_MODELS)
+
 # A plain list without endpoint metadata is untouched for services other than NVIDIA
 plain = {"data": [{"id": "b-model"}, {"id": "a-model"}]}
 with patch.object(ai.httpx, "get", return_value=R(200, plain)):

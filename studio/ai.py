@@ -37,6 +37,7 @@ PROVIDERS = {
     "xai": ("Grok", "https://api.x.ai/v1", "openai", "https://console.x.ai", "grok-4"),
     "groq": ("Groq", "https://api.groq.com/openai/v1", "openai", "https://console.groq.com/keys", "llama-3.3-70b-versatile"),
     "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", "openai", "https://openrouter.ai/keys", "google/gemini-2.5-flash"),
+    "trustedrouter": ("TrustedRouter", "https://api.trustedrouter.com/v1", "openai", "https://trustedrouter.com/console/api-keys?utm_source=peakcut", "google/gemini-3.8-flash"),
     "anthropic": ("Claude", "https://api.anthropic.com/v1", "anthropic", "https://console.anthropic.com", ""),
     "deepseek": ("DeepSeek", "https://api.deepseek.com/v1", "openai", "https://platform.deepseek.com/api_keys", "deepseek-chat"),
     "mistral": ("Mistral", "https://api.mistral.ai/v1", "openai", "https://console.mistral.ai/api-keys", "mistral-small-latest"),
@@ -180,6 +181,9 @@ def remove_key() -> dict:
     return public()
 
 
+MOST_MODELS = 5000          # far more than any service lists; only stops a broken answer from filling the page
+
+
 def list_models(provider_id=None, address=None, with_key=None) -> list:
     """The model ids a service offers, so the settings page can show a list to pick from."""
     c = current()
@@ -212,7 +216,7 @@ def list_models(provider_id=None, address=None, with_key=None) -> list:
     else:
         rows = data if isinstance(data, list) else data.get("data", [])
         found = [m.get("id", "") for m in rows if isinstance(m, dict) and _serves_chat(m)]
-    found = sorted({m for m in found if m and _writes_text(m)}, key=_rank)[:400]
+    found = sorted({m for m in found if m and _writes_text(m)}, key=_rank)[:MOST_MODELS]
     return _usable(found, base, k) if how == "gemini" and k else found
 
 
@@ -269,7 +273,12 @@ def _writes_text(model_id: str) -> bool:
 
 def _serves_chat(m: dict) -> bool:
     """Some catalogs say which endpoints each model serves (NVIDIA marks its decision and system models this way,
-    beside the chat models). When an entry has that list, keep only models that include chat completions."""
+    beside the chat models). When an entry has that list, keep only models that include chat completions. Others say
+    what a model answers with (TrustedRouter lists picture, video and voice models too): only those that answer in
+    text are kept."""
+    gives = (m.get("architecture") or {}).get("output_modalities")
+    if isinstance(gives, list) and gives and "text" not in gives:
+        return False
     ends = m.get("supported_endpoints")
     if isinstance(ends, str):
         ends = [ends]
@@ -788,6 +797,8 @@ def _from_events(text: str) -> dict:
 
 def _openai(model, prompt, schema, timeout=None, temperature=0.4, images=None):
     headers = {"Authorization": f"Bearer {key()}"} if key() else {}
+    if provider() == "trustedrouter":
+        headers["X-Title"] = "PeakCut"          # says which app is asking; nothing about the person
     content = _wrapped(prompt, schema)
     if images:
         content = [{"type": "text", "text": content}] + [
