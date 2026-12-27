@@ -157,6 +157,7 @@ yours can use.
 | `xai` | Grok (xAI) | https://console.x.ai |
 | `groq` | Groq | https://console.groq.com/keys |
 | `openrouter` | OpenRouter (many models, one key) | https://openrouter.ai/keys |
+| `trustedrouter` | TrustedRouter (many models, one key) | https://trustedrouter.com/console/api-keys?utm_source=peakcut |
 | `anthropic` | Claude | https://console.anthropic.com |
 | `deepseek` | DeepSeek | https://platform.deepseek.com/api_keys |
 | `mistral` | Mistral | https://console.mistral.ai/api-keys |

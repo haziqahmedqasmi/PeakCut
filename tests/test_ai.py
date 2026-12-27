@@ -68,11 +68,13 @@ check("gemini: answer and tokens", out == [CLIP] and (sent, wrote) == (100, 30),
 check("gemini: key in the header, schema passed as is", seen[0][2].get("x-goog-api-key") == "test-key-123456"
       and seen[0][1]["generationConfig"]["responseSchema"] is brain.SCHEMA and seen[0][0].endswith("/model-a:generateContent"))
 
-for name, host in (("openai", "api.openai.com"), ("xai", "api.x.ai"), ("grok", "api.x.ai"), ("groq", "api.groq.com"), ("openrouter", "openrouter.ai")):
+for name, host in (("openai", "api.openai.com"), ("xai", "api.x.ai"), ("grok", "api.x.ai"), ("groq", "api.groq.com"), ("openrouter", "openrouter.ai"),
+                   ("trustedrouter", "api.trustedrouter.com")):
     use(name)
     out, sent, wrote = ai.call("model-a", "hello", brain.SCHEMA)
     check(f"{name}: answer unwrapped from a code fence, tokens read", out == [CLIP] and (sent, wrote) == (90, 20), str((out, sent, wrote)))
     check(f"{name}: right address, key as a bearer token", host in seen[0][0] and seen[0][2].get("Authorization") == "Bearer test-key-123456")
+    check(f"{name}: the app's name is sent to TrustedRouter only", seen[0][2].get("X-Title") == ("PeakCut" if name == "trustedrouter" else None))
 check("a refused extra setting is dropped and asked again", len(seen) == 2 and "temperature" not in seen[1][1])
 check("the schema is told in the prompt for chat models", '"type": "array"' in seen[1][1]["messages"][0]["content"])
 
